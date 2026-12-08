@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+.astro/
+.angular/
+*.tsbuildinfo
+
+# Environment and secrets
+.secrets/
+.env
+.env.*
+!.env.example
+
+# Generated feed and media
+src/data/feed.json
+public/media/
+public/search-index.json
+
+# Tests
+test-results/
+playwright-report/
+e2e/shots/
+coverage/
+
+# Tooling
+.supabase/
+supabase/.temp/
+.hallmark/
+.superpowers/
+
+# OS
+.DS_Store
+Thumbs.db
