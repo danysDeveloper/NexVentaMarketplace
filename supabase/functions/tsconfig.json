@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["marketplace-feed/feed.ts"]
+  "include": ["marketplace-feed/feed.ts", "marketplace-rebuild/rebuild.ts"]
 }
