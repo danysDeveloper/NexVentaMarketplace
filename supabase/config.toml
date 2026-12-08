@@ -1,0 +1,7 @@
+project_id = "lxiomidrlsyrsybwbjaq"
+
+[functions.marketplace-feed]
+verify_jwt = false
+
+[functions.marketplace-rebuild]
+verify_jwt = true

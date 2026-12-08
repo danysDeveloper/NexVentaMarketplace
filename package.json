@@ -1,0 +1,15 @@
+{
+  "name": "nexventa-marketplace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.19.1",
+  "scripts": {
+    "test:functions": "vitest run --config supabase/functions/vitest.config.ts",
+    "typecheck:functions": "tsc -p supabase/functions/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.0"
+  }
+}
