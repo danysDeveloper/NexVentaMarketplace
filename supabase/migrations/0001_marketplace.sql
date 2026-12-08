@@ -570,6 +570,15 @@ revoke all on public.marketplace_listings from anon;
 revoke all on public.marketplace_images from anon;
 revoke all on public.marketplace_settings from anon;
 
+-- service_role bypassa RLS, pero PostgREST igual exige privilegios de
+-- tabla. El feed solo lee; el rebuild lee y hace upsert de
+-- last_rebuild_requested_at. Los privilegios por defecto de este
+-- proyecto solo conceden Dxtm, así que se otorgan explícitamente.
+grant select on public.marketplace_categories to service_role;
+grant select on public.marketplace_listings to service_role;
+grant select on public.marketplace_images to service_role;
+grant select, insert, update on public.marketplace_settings to service_role;
+
 -- -------------------------------------------------------------
 -- 12. Storage privado de imágenes del marketplace
 -- -------------------------------------------------------------

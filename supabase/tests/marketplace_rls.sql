@@ -693,6 +693,40 @@ begin
 end;
 $$;
 
+-- -------------------------------------------------------------
+-- 17. Caso 15: service_role puede leer para el feed y escribir el rate limit
+-- -------------------------------------------------------------
+do $$
+declare
+  v_missing text;
+begin
+  select string_agg(e.table_name || ':' || e.privilege, ', ')
+    into v_missing
+  from (values
+    ('marketplace_categories', 'SELECT'),
+    ('marketplace_listings', 'SELECT'),
+    ('marketplace_images', 'SELECT'),
+    ('marketplace_settings', 'SELECT'),
+    ('marketplace_settings', 'INSERT'),
+    ('marketplace_settings', 'UPDATE')
+  ) as e(table_name, privilege)
+  where not exists (
+    select 1
+    from information_schema.role_table_grants g
+    where g.table_schema = 'public'
+      and g.table_name = e.table_name
+      and g.grantee = 'service_role'
+      and g.privilege_type = e.privilege
+  );
+
+  if v_missing is not null then
+    raise exception 'FALLO: service_role sin privilegios: %', v_missing;
+  end if;
+
+  raise notice 'OK: service_role tiene los privilegios del feed y rebuild';
+end;
+$$;
+
 rollback;
 
 select 'marketplace RLS OK' as result;
