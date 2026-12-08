@@ -2,6 +2,7 @@ export interface WhatsappMessageInput {
   readonly title: string;
   readonly referenceCode: string;
   readonly url: string;
+  readonly storeName?: string;
 }
 
 const USD_FORMATTER = new Intl.NumberFormat('en-US', {
@@ -26,9 +27,10 @@ export function publicPath(slug: string, referenceCode: string): string {
 
 /** Mensaje exacto del CTA de la ficha pública. */
 export function whatsappMessage(input: WhatsappMessageInput): string {
+  const storeName = input.storeName?.trim() || 'NexVenta';
   return (
     `Hola, me interesa ${input.title} (código ${input.referenceCode}). ` +
-    `Lo vi en NexVenta: ${input.url}`
+    `Lo vi en ${storeName}: ${input.url}`
   );
 }
 

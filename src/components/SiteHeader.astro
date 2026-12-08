@@ -1,4 +1,6 @@
 ---
+import { feed } from '../lib/site';
+
 const pathname =
   Astro.url.pathname
     .replace(/\/index(?:\.html)?$/, '/')
@@ -21,7 +23,7 @@ const isSearch = pathname === '/buscar';
         loading="eager"
         decoding="async"
       />
-      <span>NexVenta</span>
+      <span>{feed.site.store_name}</span>
     </a>
 
     <nav class="site-nav" aria-label="Principal">

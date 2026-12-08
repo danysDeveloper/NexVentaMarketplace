@@ -50,4 +50,26 @@ describe('whatsappMessage', () => {
         'Lo vi en NexVenta: https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
     );
   });
+
+  it('usa el nombre de tienda opcional', () => {
+    const message = whatsappMessage({
+      title: 'Nevera Mabe',
+      referenceCode: 'NV-0001',
+      url: 'https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+      storeName: 'Mi Tienda',
+    });
+
+    expect(message).toContain('Lo vi en Mi Tienda:');
+  });
+
+  it('vuelve a NexVenta si el nombre de tienda está vacío', () => {
+    const message = whatsappMessage({
+      title: 'Nevera Mabe',
+      referenceCode: 'NV-0001',
+      url: 'https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+      storeName: '   ',
+    });
+
+    expect(message).toContain('Lo vi en NexVenta:');
+  });
 });

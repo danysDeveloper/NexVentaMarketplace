@@ -13,18 +13,19 @@ import {
 
 const latest = latestListings(8);
 const total = listings.length;
+const { site } = feed;
 ---
 
 <BaseLayout
-  title="Electrodomésticos y hogar, directo por WhatsApp"
-  description="Compra electrodomésticos y artículos para el hogar en NexVenta. Precios en USD y compra coordinada por WhatsApp."
+  title={site.seo_title}
+  description={site.seo_description}
 >
   <section class="hero">
     <div class="hero__inner wrap">
       <div class="hero__head">
-        <h1 class="hero__title">Electrodomésticos y hogar, directo por WhatsApp.</h1>
+        <h1 class="hero__title">{site.hero_title}</h1>
         <p class="lede">
-          Un catálogo ordenado, con precios en USD y compra directa por WhatsApp.
+          {site.hero_subtitle}
         </p>
       </div>
 

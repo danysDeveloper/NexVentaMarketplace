@@ -1,5 +1,6 @@
 ---
 import { whatsappMessage, whatsappUrl } from '../lib/copy.ts';
+import { feed } from '../lib/site';
 
 interface Props {
   whatsapp: string | null;
@@ -10,7 +11,15 @@ interface Props {
 
 const { whatsapp, title, referenceCode, url } = Astro.props;
 const href = whatsapp
-  ? whatsappUrl(whatsapp, whatsappMessage({ title, referenceCode, url }))
+  ? whatsappUrl(
+      whatsapp,
+      whatsappMessage({
+        title,
+        referenceCode,
+        url,
+        storeName: feed.site.store_name,
+      }),
+    )
   : null;
 ---
 

@@ -2,6 +2,7 @@
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { safeJsonLd } from '../lib/jsonld';
+import { feed } from '../lib/site';
 import '../styles/tokens.css';
 import '../styles/global.css';
 
@@ -32,7 +33,8 @@ const canonicalPath =
   Astro.url.pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '') || '/';
 const canonical = new URL(canonicalPath, site).href;
 const ogImage = new URL(ogImagePath, site).href;
-const fullTitle = title === 'NexVenta' ? title : `${title} · NexVenta`;
+const storeName = feed.site?.store_name?.trim() || 'NexVenta';
+const fullTitle = title === storeName ? title : `${title} · ${storeName}`;
 
 // Los textos del feed son datos del dueño: se muestran escapados en el cuerpo,
 // pero en atributos meta se eliminan los ángulos para no publicar marcado crudo.
@@ -66,7 +68,7 @@ const socialTitle = attributeText(fullTitle);
     />
 
     <meta property="og:type" content={ogType} />
-    <meta property="og:site_name" content="NexVenta" />
+    <meta property="og:site_name" content={storeName} />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:title" content={socialTitle} />
     <meta property="og:description" content={metaDescription} />
