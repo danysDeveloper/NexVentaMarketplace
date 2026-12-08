@@ -12,6 +12,14 @@ export interface FeedImage {
   readonly sort_order: number;
 }
 
+export interface FeedSite {
+  readonly store_name: string;
+  readonly hero_title: string;
+  readonly hero_subtitle: string;
+  readonly seo_title: string;
+  readonly seo_description: string;
+}
+
 export interface FeedListing {
   readonly title: string;
   readonly slug: string;
@@ -28,6 +36,7 @@ export interface FeedListing {
 export interface PublicFeed {
   readonly generated_at: string;
   readonly whatsapp: string | null;
+  readonly site: FeedSite;
   readonly categories: readonly FeedCategory[];
   readonly listings: readonly FeedListing[];
 }
@@ -59,6 +68,7 @@ export interface SiteListing {
 export interface SiteFeed {
   readonly generated_at: string;
   readonly whatsapp: string | null;
+  readonly site: FeedSite;
   readonly categories: readonly FeedCategory[];
   readonly listings: readonly SiteListing[];
 }

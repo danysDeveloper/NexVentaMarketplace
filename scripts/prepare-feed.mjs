@@ -164,6 +164,7 @@ async function main() {
   const siteFeed = {
     generated_at: feed.generated_at,
     whatsapp: feed.whatsapp,
+    site: feed.site,
     categories: feed.categories,
     listings,
   };

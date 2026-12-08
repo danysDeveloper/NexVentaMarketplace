@@ -1,6 +1,13 @@
 {
   "generated_at": "2026-12-05T12:00:00.000Z",
   "whatsapp": "5355555555",
+  "site": {
+    "store_name": "NexVenta",
+    "hero_title": "Electrodomésticos y hogar, directo por WhatsApp.",
+    "hero_subtitle": "Un catálogo ordenado, con precios en USD y compra directa por WhatsApp.",
+    "seo_title": "Electrodomésticos y hogar, directo por WhatsApp",
+    "seo_description": "Compra electrodomésticos y artículos para el hogar en NexVenta. Precios en USD y compra coordinada por WhatsApp."
+  },
   "categories": [
     {
       "slug": "electrodomesticos",

@@ -5,6 +5,8 @@ import rawFeed from '../data/feed.json';
 
 export const feed = rawFeed as SiteFeed;
 
+export const site = feed.site;
+
 export const categories: readonly FeedCategory[] = [...feed.categories].sort(
   (left, right) => left.sort_order - right.sort_order,
 );

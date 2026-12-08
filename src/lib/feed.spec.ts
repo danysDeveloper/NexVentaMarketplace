@@ -28,9 +28,18 @@ interface FixtureCategory {
   count: number;
 }
 
+interface FixtureSite {
+  store_name: string;
+  hero_title: string;
+  hero_subtitle: string;
+  seo_title: string;
+  seo_description: string;
+}
+
 interface FixtureFeed {
   generated_at: string;
   whatsapp: string | null;
+  site: FixtureSite;
   categories: FixtureCategory[];
   listings: FixtureListing[];
 }
@@ -39,6 +48,14 @@ function makeFeed(): FixtureFeed {
   return {
     generated_at: '2026-12-05T00:00:00.000Z',
     whatsapp: '5355551234',
+    site: {
+      store_name: 'NexVenta',
+      hero_title: 'Electrodomésticos y hogar, directo por WhatsApp.',
+      hero_subtitle: 'Un catálogo ordenado, con precios en USD y compra directa por WhatsApp.',
+      seo_title: 'Electrodomésticos y hogar, directo por WhatsApp',
+      seo_description:
+        'Compra electrodomésticos y artículos para el hogar en NexVenta. Precios en USD y compra coordinada por WhatsApp.',
+    },
     categories: [
       { slug: 'electrodomesticos', name: 'Electrodomésticos', sort_order: 0, count: 2 },
       { slug: 'hogar', name: 'Hogar', sort_order: 1, count: 1 },
@@ -134,6 +151,34 @@ describe('parseFeed', () => {
     raw.whatsapp = '123';
 
     expect(() => parseFeed(raw)).toThrow(/whatsapp/i);
+  });
+
+  it('exige el objeto site', () => {
+    const raw = cloneFeed() as Partial<FixtureFeed>;
+    delete raw.site;
+
+    expect(() => parseFeed(raw)).toThrow(/site/i);
+  });
+
+  it('rechaza un store_name vacío', () => {
+    const raw = cloneFeed();
+    raw.site.store_name = '   ';
+
+    expect(() => parseFeed(raw)).toThrow(/store_name/i);
+  });
+
+  it('rechaza un seo_description de más de 200 caracteres', () => {
+    const raw = cloneFeed();
+    raw.site.seo_description = 'a'.repeat(201);
+
+    expect(() => parseFeed(raw)).toThrow(/seo_description/i);
+  });
+
+  it('copia un site válido tal cual', () => {
+    const raw = cloneFeed();
+    raw.site.store_name = 'Mi Tienda';
+
+    expect(parseFeed(raw).site).toEqual(raw.site);
   });
 
   it('rechaza un precio de cero', () => {

@@ -2,6 +2,7 @@ import type {
   FeedCategory,
   FeedImage,
   FeedListing,
+  FeedSite,
   PublicFeed,
 } from './types.ts';
 
@@ -10,6 +11,11 @@ const MAX_TITLE_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_CATEGORY_NAME_LENGTH = 60;
 const MAX_ALT_LENGTH = 200;
+const MAX_STORE_NAME_LENGTH = 80;
+const MAX_HERO_TITLE_LENGTH = 120;
+const MAX_HERO_SUBTITLE_LENGTH = 200;
+const MAX_SEO_TITLE_LENGTH = 80;
+const MAX_SEO_DESCRIPTION_LENGTH = 200;
 const WHATSAPP_PATTERN = /^\d{8,15}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REFERENCE_PATTERN = /^NV-\d{4,9}$/i;
@@ -59,6 +65,7 @@ export function parseFeed(value: unknown): PublicFeed {
 
   const generated_at = requireDate(value['generated_at'], 'generated_at');
   const whatsapp = parseWhatsapp(value['whatsapp']);
+  const site = parseSite(value['site']);
   const categories = parseCategories(value['categories']);
   const listings = parseListings(value['listings'], categories);
 
@@ -66,7 +73,7 @@ export function parseFeed(value: unknown): PublicFeed {
     throw new FeedValidationError('whatsapp es obligatorio cuando hay publicaciones.');
   }
 
-  return { generated_at, whatsapp, categories, listings };
+  return { generated_at, whatsapp, site, categories, listings };
 }
 
 function walk(value: unknown, path: string): void {
@@ -99,6 +106,40 @@ function parseWhatsapp(value: unknown): string | null {
   }
 
   return value;
+}
+
+function parseSite(value: unknown): FeedSite {
+  if (!isRecord(value)) {
+    throw new FeedValidationError('site debe ser un objeto.');
+  }
+
+  return {
+    store_name: requireNonEmptyString(
+      value['store_name'],
+      'site.store_name',
+      MAX_STORE_NAME_LENGTH,
+    ),
+    hero_title: requireNonEmptyString(
+      value['hero_title'],
+      'site.hero_title',
+      MAX_HERO_TITLE_LENGTH,
+    ),
+    hero_subtitle: requireNonEmptyString(
+      value['hero_subtitle'],
+      'site.hero_subtitle',
+      MAX_HERO_SUBTITLE_LENGTH,
+    ),
+    seo_title: requireNonEmptyString(
+      value['seo_title'],
+      'site.seo_title',
+      MAX_SEO_TITLE_LENGTH,
+    ),
+    seo_description: requireNonEmptyString(
+      value['seo_description'],
+      'site.seo_description',
+      MAX_SEO_DESCRIPTION_LENGTH,
+    ),
+  };
 }
 
 function parseCategories(value: unknown): readonly FeedCategory[] {
