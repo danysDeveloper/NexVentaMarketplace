@@ -1,0 +1,48 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import EmptyState from '../components/EmptyState.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { feed, listings, productCountLabel } from '../lib/site';
+
+const total = listings.length;
+const countText = productCountLabel(total);
+const lede =
+  total > 0
+    ? `${countText} con precio en USD y código de referencia.`
+    : 'Aún no hay productos publicados.';
+---
+
+<BaseLayout
+  title="Todos los productos"
+  description={`Catálogo completo de NexVenta: ${countText} con precio en USD y compra coordinada por WhatsApp.`}
+>
+  <header class="page-head wrap">
+    <h1>Todos los productos</h1>
+    <p class="lede page-head__lede">{lede}</p>
+  </header>
+
+  <div class="wrap page-body">
+    {
+      total > 0 ? (
+        <>
+          <h2 class="visually-hidden">Productos</h2>
+          <ul class="product-grid">
+            {listings.map((listing, index) => (
+              <li>
+                <ProductCard listing={listing} eager={index === 0} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <EmptyState
+          title="El catálogo está vacío"
+          message="Todavía no hay productos publicados. Vuelve pronto o escríbenos por WhatsApp."
+          whatsapp={feed.whatsapp}
+          productsHref="/"
+          productsLabel="Volver al inicio"
+        />
+      )
+    }
+  </div>
+</BaseLayout>

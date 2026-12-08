@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-05T12:00:00.000Z",
+  "whatsapp": "5355551234",
+  "categories": [
+    {
+      "slug": "electrodomesticos",
+      "name": "Electrodomésticos",
+      "sort_order": 0,
+      "count": 1
+    }
+  ],
+  "listings": [
+    {
+      "title": "Nevera Mabe",
+      "slug": "nevera-mabe",
+      "reference_code": "NV-0001",
+      "description": "Nevera de 9 pies cúbicos.",
+      "price_usd": 440,
+      "category_slug": "electrodomesticos",
+      "category_name": "Electrodomésticos",
+      "published_at": "2026-12-01T10:00:00.000Z",
+      "updated_at": "2026-12-01T10:00:00.000Z",
+      "images": [
+        {
+          "url": "https://example.com/nevera-404.png",
+          "alt": "Nevera Mabe",
+          "sort_order": 0
+        }
+      ]
+    }
+  ]
+}

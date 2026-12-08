@@ -1,0 +1,94 @@
+---
+import type { GetStaticPaths } from 'astro';
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Gallery from '../../components/Gallery.astro';
+import WhatsAppCta from '../../components/WhatsAppCta.astro';
+import { productJsonLd } from '../../lib/jsonld';
+import { categoryPath, publicPath, publicSegment } from '../../lib/paths';
+import { categoryBySlug, feed, listings } from '../../lib/site';
+import type { SiteListing } from '../../lib/types.ts';
+import { formatUsd } from '../../lib/copy.ts';
+
+export const getStaticPaths = (() =>
+  listings.map((listing) => ({
+    params: { slug: publicSegment(listing.slug, listing.reference_code) },
+    props: { listing },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  listing: SiteListing;
+}
+
+const { listing } = Astro.props;
+const fallbackSite = new URL('https://nexventa.pages.dev');
+const site = Astro.site ?? fallbackSite;
+const path = publicPath(listing.slug, listing.reference_code);
+const url = new URL(path, site).href;
+const category = categoryBySlug(listing.category_slug);
+const categoryName = category?.name ?? listing.category_name;
+const categoryHref = categoryPath(category?.slug ?? listing.category_slug);
+const primaryImage = listing.images[0];
+const images = listing.images.map((image) => new URL(image.local_path, site).href);
+const fallbackImage = new URL('/placeholder.svg', site).href;
+const ogImagePath = primaryImage?.local_path ?? '/placeholder.svg';
+const ogImageWidth = primaryImage?.width ?? 800;
+const ogImageHeight = primaryImage?.height ?? 1000;
+const description = listing.description.replace(/\s+/g, ' ').trim().slice(0, 155);
+const jsonLd = productJsonLd({
+  name: listing.title,
+  description: listing.description,
+  images,
+  fallbackImage,
+  sku: listing.reference_code,
+  priceUsd: listing.price_usd,
+  url,
+});
+---
+
+<BaseLayout
+  title={listing.title}
+  description={description}
+  jsonLd={jsonLd}
+  ogType="product"
+  ogImage={ogImagePath}
+  ogImageWidth={ogImageWidth}
+  ogImageHeight={ogImageHeight}
+>
+  <section class="product">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="Ruta de navegación">
+        <ol>
+          <li><a href="/">Inicio</a></li>
+          <li><a href="/productos">Productos</a></li>
+          <li><a href={categoryHref}>{categoryName}</a></li>
+          <li aria-current="page">{listing.title}</li>
+        </ol>
+      </nav>
+
+      <div class="product__layout">
+        <Gallery images={listing.images} title={listing.title} />
+
+        <div class="product-info">
+          <p class="product-info__category">
+            <a href={categoryHref}>{categoryName}</a>
+          </p>
+          <h1>{listing.title}</h1>
+          <p class="price product-info__price">{formatUsd(listing.price_usd)}</p>
+          <p class="product-info__code">Código {listing.reference_code}</p>
+          <p class="product-description">{listing.description}</p>
+
+          <div class="product-info__actions">
+            <WhatsAppCta
+              whatsapp={feed.whatsapp}
+              title={listing.title}
+              referenceCode={listing.reference_code}
+              url={url}
+            />
+            <a class="text-link" href="/productos">Volver a productos</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

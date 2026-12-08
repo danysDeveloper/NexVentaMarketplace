@@ -1,0 +1,41 @@
+---
+const pathname =
+  Astro.url.pathname
+    .replace(/\/index(?:\.html)?$/, '/')
+    .replace(/\.html$/, '')
+    .replace(/\/+$/, '') || '/';
+const isHome = pathname === '/';
+const isProducts =
+  pathname === '/productos' || pathname.startsWith('/c/') || pathname.startsWith('/p/');
+const isSearch = pathname === '/buscar';
+---
+
+<header class="site-header">
+  <div class="site-header__inner wrap">
+    <a class="brand" href="/">
+      <img
+        src="/brand/nexventa-avatar-132.jpg"
+        alt=""
+        width="44"
+        height="44"
+        loading="eager"
+        decoding="async"
+      />
+      <span>NexVenta</span>
+    </a>
+
+    <nav class="site-nav" aria-label="Principal">
+      <ul>
+        <li>
+          <a href="/" aria-current={isHome ? 'page' : undefined}>Inicio</a>
+        </li>
+        <li>
+          <a href="/productos" aria-current={isProducts ? 'page' : undefined}>Productos</a>
+        </li>
+        <li>
+          <a href="/buscar" aria-current={isSearch ? 'page' : undefined}>Buscar</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+</header>

@@ -1,0 +1,185 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import EmptyState from '../components/EmptyState.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { publicPath } from '../lib/paths';
+import { categories, feed, listings, productCountLabel } from '../lib/site';
+
+const total = listings.length;
+const countText = productCountLabel(total);
+---
+
+<BaseLayout
+  title="Buscar"
+  description="Busca productos de NexVenta por título o código y filtra por categoría."
+  noindex
+>
+  <header class="page-head wrap">
+    <h1>Buscar</h1>
+    <p class="lede page-head__lede">
+      Busca por título o código. También puedes filtrar por categoría.
+    </p>
+  </header>
+
+  <div class="wrap page-body">
+    <form class="search-form" role="search" data-search-form action="/buscar" method="get">
+      <div class="search-field">
+        <label for="search-q">Buscar productos</label>
+        <input
+          class="search-input"
+          id="search-q"
+          name="q"
+          type="search"
+          autocomplete="off"
+          placeholder="Nevera o NV-0001"
+        />
+      </div>
+      <div class="search-field">
+        <label for="search-category">Categoría</label>
+        <select class="search-select" id="search-category" name="categoria">
+          <option value="">Todas las categorías</option>
+          {categories.map((category) => (
+            <option value={category.slug}>{category.name}</option>
+          ))}
+        </select>
+      </div>
+    </form>
+
+    <p class="search-status" id="search-status" role="status" aria-live="polite">
+      {countText}
+    </p>
+
+    <noscript>
+      <p class="search-noscript">
+        La búsqueda interactiva necesita JavaScript. Abajo tienes todos los productos
+        publicados.
+      </p>
+    </noscript>
+
+    <h2 class="visually-hidden">Resultados</h2>
+
+    {
+      total > 0 && (
+        <ul class="product-grid" data-search-results>
+          {listings.map((listing) => (
+            <li data-search-path={publicPath(listing.slug, listing.reference_code)}>
+              <ProductCard listing={listing} />
+            </li>
+          ))}
+        </ul>
+      )
+    }
+
+    <div data-search-empty hidden={total > 0}>
+      <EmptyState
+        title="Sin resultados"
+        message="No encontramos productos con esa búsqueda. Prueba con otro título, código o categoría."
+        whatsapp={feed.whatsapp}
+        productsHref="/productos"
+        productsLabel="Ver todos los productos"
+      />
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { searchListings } from '../lib/search.ts';
+  import type { SearchIndexEntry } from '../lib/types.ts';
+
+  const form = document.querySelector<HTMLFormElement>('[data-search-form]');
+  const input = document.querySelector<HTMLInputElement>('#search-q');
+  const category = document.querySelector<HTMLSelectElement>('#search-category');
+  const status = document.querySelector<HTMLElement>('#search-status');
+  const empty = document.querySelector<HTMLElement>('[data-search-empty]');
+  const items = Array.from(document.querySelectorAll<HTMLLIElement>('[data-search-path]'));
+
+  if (form && input && category && status && empty) {
+    const total = items.length;
+    let indexPromise: Promise<SearchIndexEntry[]> | null = null;
+    let requestId = 0;
+
+    const loadIndex = (): Promise<SearchIndexEntry[]> => {
+      indexPromise ??= fetch('/search-index.json', { cache: 'no-store' }).then((response) => {
+        if (!response.ok) {
+          throw new Error('search_index_failed');
+        }
+        return response.json() as Promise<SearchIndexEntry[]>;
+      });
+      return indexPromise;
+    };
+
+    const updateUrl = (query: string): void => {
+      const url = new URL(window.location.href);
+      if (query) {
+        url.searchParams.set('q', query);
+      } else {
+        url.searchParams.delete('q');
+      }
+      window.history.replaceState(null, '', url);
+    };
+
+    const countLabel = (count: number): string =>
+      `${count} ${count === 1 ? 'producto' : 'productos'}`;
+
+    const showAll = (): void => {
+      for (const item of items) {
+        item.hidden = false;
+      }
+      empty.hidden = total > 0;
+      status.textContent = countLabel(total);
+    };
+
+    const applyFilter = async (): Promise<void> => {
+      const current = ++requestId;
+      const query = input.value.trim();
+      const selected = category.value;
+      updateUrl(query);
+
+      if (!query && !selected) {
+        showAll();
+        return;
+      }
+
+      try {
+        const index = await loadIndex();
+        if (current !== requestId) {
+          return;
+        }
+
+        const matches = searchListings(index, query, selected || undefined);
+        const paths = new Set(matches.map((entry) => entry.path));
+        for (const item of items) {
+          item.hidden = !paths.has(item.dataset['searchPath'] ?? '');
+        }
+
+        empty.hidden = matches.length > 0;
+        status.textContent =
+          matches.length === 0 ? 'Sin resultados' : countLabel(matches.length);
+      } catch {
+        if (current !== requestId) {
+          return;
+        }
+        showAll();
+        status.textContent =
+          'No se pudo cargar la búsqueda. Abajo tienes todos los productos.';
+      }
+    };
+
+    const initialQuery = new URL(window.location.href).searchParams.get('q') ?? '';
+    input.value = initialQuery;
+    if (initialQuery) {
+      void applyFilter();
+    }
+
+    input.addEventListener('input', () => {
+      void applyFilter();
+    });
+    category.addEventListener('change', () => {
+      void applyFilter();
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void applyFilter();
+    });
+  }
+</script>

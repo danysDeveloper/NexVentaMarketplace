@@ -1,0 +1,65 @@
+---
+import type { GetStaticPaths } from 'astro';
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import { categories, feed, listingsByCategory, productCountLabel } from '../../lib/site';
+import type { FeedCategory } from '../../lib/types.ts';
+
+export const getStaticPaths = (() =>
+  categories.map((category) => ({
+    params: { slug: category.slug },
+    props: { category },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  category: FeedCategory;
+}
+
+const { category } = Astro.props;
+const products = listingsByCategory(category.slug);
+const countText = productCountLabel(products.length);
+---
+
+<BaseLayout
+  title={category.name}
+  description={`${category.name} en NexVenta: ${countText} con precio en USD y compra coordinada por WhatsApp.`}
+>
+  <header class="page-head wrap">
+    <nav class="breadcrumb" aria-label="Ruta de navegación">
+      <ol>
+        <li><a href="/">Inicio</a></li>
+        <li><a href="/productos">Productos</a></li>
+        <li aria-current="page">{category.name}</li>
+      </ol>
+    </nav>
+    <h1>{category.name}</h1>
+    <p class="lede page-head__lede">{countText} en esta categoría.</p>
+  </header>
+
+  <div class="wrap page-body">
+    {
+      products.length > 0 ? (
+        <>
+          <h2 class="visually-hidden">Productos en {category.name}</h2>
+          <ul class="product-grid">
+            {products.map((listing, index) => (
+              <li>
+                <ProductCard listing={listing} eager={index === 0} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <EmptyState
+          title="Esta categoría todavía está vacía"
+          message="No hay productos publicados aquí por ahora. Puedes revisar el catálogo completo o escribirnos por WhatsApp."
+          whatsapp={feed.whatsapp}
+          productsHref="/productos"
+          productsLabel="Ver todos los productos"
+        />
+      )
+    }
+  </div>
+</BaseLayout>

@@ -1,0 +1,21 @@
+---
+import { categoryPath } from '../lib/paths';
+import { productCountLabel } from '../lib/site';
+import type { FeedCategory } from '../lib/types.ts';
+
+interface Props {
+  category: FeedCategory;
+}
+
+const { category } = Astro.props;
+---
+
+<li class="category-card">
+  <a class="category-card__link" href={categoryPath(category.slug)}>
+    <span class="category-card__name">{category.name}</span>
+    <span class="category-card__meta">
+      <span class="category-card__count">{productCountLabel(category.count)}</span>
+      <span class="category-card__cta">Ver categoría</span>
+    </span>
+  </a>
+</li>

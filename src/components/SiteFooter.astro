@@ -1,0 +1,21 @@
+---
+import { whatsappUrl } from '../lib/copy.ts';
+import { feed } from '../lib/site';
+
+const contactHref = feed.whatsapp
+  ? whatsappUrl(feed.whatsapp, 'Hola, quiero comprar en NexVenta.')
+  : null;
+---
+
+<footer class="site-footer">
+  <div class="site-footer__inner wrap">
+    <p>Precios en USD; compra coordinada por WhatsApp.</p>
+    {
+      contactHref && (
+        <a href={contactHref} target="_blank" rel="noopener noreferrer">
+          Escribir por WhatsApp
+        </a>
+      )
+    }
+  </div>
+</footer>

@@ -1,0 +1,74 @@
+/* Hallmark · v2.0.0
+   theme: NexVenta brand (by plan §10) · genre: editorial · job: buy
+   nav: two rows on phones, one row of sentence-case links on desktop · footer: one line and the WhatsApp contact
+   hero: Banner on the catalog and utility pages, Index (/) where the category list carries the screen
+   signature: the live index, including the empty category
+   material: real feed data and the supplied logo · pictures: catalog photos with an honest placeholder
+   pre-emit critique: P5 H4 E5 S5 R4 V4 · weakest: R, the index could become a second navigation; it keeps one row per category and one all-products row
+*/
+/* Hallmark · waive 79 · no Poster or Ledge posture on a catalog 404 · the 404 page offers a message and three links, and filling the fold would invent content */
+/* Hallmark · dismissed 77 · the home has four real sections; a three-product catalog gains nothing from a sixth strip */
+
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/geist-latin.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+
+  /* Identidad NexVenta */
+  --navy: #142e5f;
+  --navy-deep: #0e2145;
+  --cream: #f7f1e6;
+  --paper: #fffdf8;
+  --ink: #1a1a1a;
+  --ink-2: #4a4a4a;
+  --terracotta: #c25b3a;
+  --amber: #d99a2b;
+  --whatsapp: #075e54;
+  --whatsapp-deep: #054b43;
+  --line: #e3d9c8;
+
+  /* Tipografía */
+  --font-body: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: var(--font-body);
+  --text-display: clamp(2rem, 4.5vw, 3.5rem);
+  --text-section: clamp(1.75rem, 3.2vw, 2.5rem);
+  --text-product: clamp(2rem, 3.5vw, 3rem);
+  --text-title: 1.25rem;
+  --text-price: 1.5rem;
+  --text-step: 2.5rem;
+  --text-lede: 1.125rem;
+  --text-body: 1rem;
+  --text-small: 0.9375rem;
+  --text-label: 0.875rem;
+
+  /* Espacio */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* Estructura */
+  --container: 78rem;
+  --gutter: clamp(1rem, 4vw, 2rem);
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-media: 8px;
+  --shadow-card: 0 1px 2px rgb(20 46 95 / 0.08);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --z-skip: 600;
+  --z-nav: 200;
+}

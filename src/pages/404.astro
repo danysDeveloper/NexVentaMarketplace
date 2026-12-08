@@ -1,0 +1,21 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Página no encontrada"
+  description="La página que buscas no existe o el producto ya no está publicado."
+  noindex
+>
+  <header class="page-head wrap">
+    <h1>No encontramos esa página.</h1>
+    <p class="lede page-head__lede">
+      El enlace cambió o el producto ya no está publicado.
+    </p>
+    <div class="page-head__actions">
+      <a class="button button--secondary" href="/">Volver al inicio</a>
+      <a class="text-link" href="/productos">Ver todos los productos</a>
+      <a class="text-link" href="/buscar">Buscar</a>
+    </div>
+  </header>
+</BaseLayout>

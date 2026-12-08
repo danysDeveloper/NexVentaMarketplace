@@ -1,0 +1,23 @@
+---
+import { whatsappMessage, whatsappUrl } from '../lib/copy.ts';
+
+interface Props {
+  whatsapp: string | null;
+  title: string;
+  referenceCode: string;
+  url: string;
+}
+
+const { whatsapp, title, referenceCode, url } = Astro.props;
+const href = whatsapp
+  ? whatsappUrl(whatsapp, whatsappMessage({ title, referenceCode, url }))
+  : null;
+---
+
+{
+  href && (
+    <a class="button button--whatsapp" href={href} target="_blank" rel="noopener noreferrer">
+      Preguntar por WhatsApp
+    </a>
+  )
+}

@@ -1,0 +1,45 @@
+---
+import { whatsappUrl } from '../lib/copy.ts';
+
+interface Props {
+  title: string;
+  message: string;
+  whatsapp?: string | null;
+  productsHref?: string;
+  productsLabel?: string;
+  hidden?: boolean;
+}
+
+const {
+  title,
+  message,
+  whatsapp = null,
+  productsHref = '/productos',
+  productsLabel = 'Ver todos los productos',
+  hidden = false,
+} = Astro.props;
+
+const contactHref = whatsapp
+  ? whatsappUrl(whatsapp, 'Hola, quiero comprar en NexVenta.')
+  : null;
+---
+
+<section class="empty-state" hidden={hidden}>
+  <h2>{title}</h2>
+  <p>{message}</p>
+  <div class="empty-state__actions">
+    <a class="button button--secondary" href={productsHref}>{productsLabel}</a>
+    {
+      contactHref && (
+        <a
+          class="button button--whatsapp"
+          href={contactHref}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Escribir por WhatsApp
+        </a>
+      )
+    }
+  </div>
+</section>

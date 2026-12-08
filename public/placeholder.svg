@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="titulo">
+  <title id="titulo">Foto no disponible</title>
+  <rect width="800" height="1000" fill="#F7F1E6"/>
+  <rect x="40" y="40" width="720" height="920" fill="none" stroke="#E3D9C8" stroke-width="2"/>
+  <g fill="none" stroke="#142E5F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="290" y="380" width="220" height="170" rx="8"/>
+    <circle cx="355" cy="435" r="20"/>
+    <path d="M310 530l70-70 55 55 30-30 55 55"/>
+  </g>
+  <text x="400" y="625" fill="#142E5F" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="600" text-anchor="middle">Foto no disponible</text>
+  <text x="400" y="675" fill="#4A4A4A" font-family="Segoe UI, Arial, sans-serif" font-size="24" text-anchor="middle">Pregunta por WhatsApp</text>
+</svg>

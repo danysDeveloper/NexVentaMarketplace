@@ -1,0 +1,48 @@
+---
+import { categoryBySlug } from '../lib/site';
+import { publicPath } from '../lib/paths';
+import { formatUsd } from '../lib/copy.ts';
+import type { SiteListing } from '../lib/types.ts';
+
+interface Props {
+  listing: SiteListing;
+  eager?: boolean;
+}
+
+const { listing, eager = false } = Astro.props;
+const href = publicPath(listing.slug, listing.reference_code);
+const image = listing.images[0];
+const imageSrc = image?.local_path ?? '/placeholder.svg';
+const imageAlt = image
+  ? image.alt.trim() || `${listing.title}: foto`
+  : `${listing.title}: foto no disponible`;
+const imageWidth = image?.width ?? 800;
+const imageHeight = image?.height ?? 1000;
+const category = categoryBySlug(listing.category_slug);
+
+// La categoría del feed ya viene validada; este respaldo evita romper la tarjeta.
+const categoryName = category?.name ?? listing.category_name;
+---
+
+<article class="product-card">
+  <a class="product-card__link" href={href}>
+    <div class="product-card__media">
+      <img
+        src={imageSrc}
+        alt={imageAlt}
+        width={imageWidth}
+        height={imageHeight}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : undefined}
+        decoding="async"
+      />
+    </div>
+    <div class="product-card__body">
+      <p class="product-card__category">{categoryName}</p>
+      <h3>{listing.title}</h3>
+      <p class="product-card__price">{formatUsd(listing.price_usd)}</p>
+      <p class="product-card__code">Código {listing.reference_code}</p>
+      <span class="product-card__cta">Ver detalles</span>
+    </div>
+  </a>
+</article>

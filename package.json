@@ -3,12 +3,30 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "packageManager": "npm@11.19.1",
   "scripts": {
+    "dev": "node scripts/prepare-feed.mjs --fixture && astro dev",
+    "build": "node scripts/prepare-feed.mjs && astro build",
+    "build:fixture": "node scripts/prepare-feed.mjs --fixture && astro build",
+    "preview": "astro preview",
+    "check": "node scripts/prepare-feed.mjs --fixture && astro check",
+    "test": "vitest run",
+    "verify:build": "node scripts/verify-build.mjs",
+    "brand": "node scripts/brand-assets.mjs",
     "test:functions": "vitest run --config supabase/functions/vitest.config.ts",
-    "typecheck:functions": "tsc -p supabase/functions/tsconfig.json --noEmit"
+    "typecheck:functions": "tsc -p supabase/functions/tsconfig.json --noEmit",
+    "e2e:marketplace": "playwright test --config e2e/playwright.marketplace.config.ts"
+  },
+  "dependencies": {
+    "astro": "^7.4.13",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^24.0.0",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"
   }

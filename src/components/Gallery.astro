@@ -1,0 +1,152 @@
+---
+import type { SiteImage } from '../lib/types.ts';
+
+interface Props {
+  images: readonly SiteImage[];
+  title: string;
+}
+
+const { images, title } = Astro.props;
+const main = images[0];
+const mainSrc = main?.local_path ?? '/placeholder.svg';
+const mainAlt = main
+  ? main.alt.trim() || `${title}: foto 1`
+  : `${title}: foto no disponible`;
+const mainWidth = main?.width ?? 800;
+const mainHeight = main?.height ?? 1000;
+const hasThumbs = images.length > 1;
+---
+
+<div class="gallery" data-gallery>
+  <div class="gallery__main">
+    <img
+      id="gallery-main"
+      data-gallery-main
+      src={mainSrc}
+      alt={mainAlt}
+      width={mainWidth}
+      height={mainHeight}
+      loading="eager"
+      fetchpriority="high"
+      decoding="async"
+      draggable="false"
+    />
+  </div>
+
+  {
+    hasThumbs && (
+      <div class="gallery__thumbs">
+        {images.map((image, index) => (
+          <button
+            type="button"
+            class="gallery__thumb"
+            data-gallery-thumb
+            data-src={image.local_path}
+            data-alt={image.alt.trim() || `${title}: foto ${index + 1}`}
+            data-width={image.width}
+            data-height={image.height}
+            aria-pressed={index === 0 ? 'true' : 'false'}
+            aria-label={`Ver foto ${index + 1} de ${images.length}`}
+            aria-controls="gallery-main"
+          >
+            <img
+              src={image.local_path}
+              alt=""
+              width={image.width}
+              height={image.height}
+              loading="lazy"
+              decoding="async"
+            />
+          </button>
+        ))}
+      </div>
+    )
+  }
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-gallery]').forEach((gallery) => {
+    const main = gallery.querySelector<HTMLImageElement>('[data-gallery-main]');
+    const frame = gallery.querySelector<HTMLElement>('.gallery__main');
+    const thumbs = Array.from(
+      gallery.querySelectorAll<HTMLButtonElement>('[data-gallery-thumb]'),
+    );
+    if (!main || thumbs.length < 2) {
+      return;
+    }
+
+    let current = Math.max(
+      0,
+      thumbs.findIndex((thumb) => thumb.getAttribute('aria-pressed') === 'true'),
+    );
+
+    const select = (index: number): void => {
+      const thumb = thumbs[index];
+      const src = thumb?.dataset['src'];
+      if (!thumb || !src) {
+        return;
+      }
+
+      main.src = src;
+      main.alt = thumb.dataset['alt'] ?? '';
+      const width = Number(thumb.dataset['width']);
+      const height = Number(thumb.dataset['height']);
+      if (Number.isFinite(width) && width > 0) {
+        main.width = width;
+      }
+      if (Number.isFinite(height) && height > 0) {
+        main.height = height;
+      }
+
+      thumbs.forEach((other, otherIndex) => {
+        other.setAttribute('aria-pressed', otherIndex === index ? 'true' : 'false');
+      });
+      current = index;
+    };
+
+    thumbs.forEach((thumb, index) => {
+      thumb.addEventListener('click', () => {
+        select(index);
+      });
+    });
+
+    if (frame) {
+      let startX = 0;
+      let startY = 0;
+      let pointerId: number | null = null;
+
+      frame.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) {
+          return;
+        }
+        pointerId = event.pointerId;
+        startX = event.clientX;
+        startY = event.clientY;
+        try {
+          frame.setPointerCapture(event.pointerId);
+        } catch {
+          // El navegador puede rechazar la captura si el puntero ya terminó.
+        }
+      });
+
+      const finish = (event: PointerEvent): void => {
+        if (pointerId !== event.pointerId) {
+          return;
+        }
+        pointerId = null;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) {
+          return;
+        }
+        const next = dx < 0 ? current + 1 : current - 1;
+        select(Math.max(0, Math.min(thumbs.length - 1, next)));
+      };
+
+      frame.addEventListener('pointerup', finish);
+      frame.addEventListener('pointercancel', () => {
+        pointerId = null;
+      });
+    }
+  });
+</script>
