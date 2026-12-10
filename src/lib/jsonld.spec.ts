@@ -5,11 +5,11 @@ import { productJsonLd, safeJsonLd } from './jsonld';
 const input = {
   name: 'Nevera Mabe',
   description: 'Nevera de 9 pies cúbicos.',
-  images: ['https://nexventa.pages.dev/media/nv-0001/0-abc12345.png'],
-  fallbackImage: 'https://nexventa.pages.dev/placeholder.svg',
+  images: ['https://nexventamarketplace.danyswebdeve.workers.dev/media/nv-0001/0-abc12345.png'],
+  fallbackImage: 'https://nexventamarketplace.danyswebdeve.workers.dev/placeholder.svg',
   sku: 'NV-0001',
   priceUsd: 440,
-  url: 'https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+  url: 'https://nexventamarketplace.danyswebdeve.workers.dev/p/nevera-mabe-nv-0001',
 };
 
 describe('productJsonLd', () => {

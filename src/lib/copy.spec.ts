@@ -42,12 +42,12 @@ describe('whatsappMessage', () => {
     const message = whatsappMessage({
       title: 'Nevera Mabe',
       referenceCode: 'NV-0001',
-      url: 'https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+      url: 'https://nexventamarketplace.danyswebdeve.workers.dev/p/nevera-mabe-nv-0001',
     });
 
     expect(message).toBe(
       'Hola, me interesa Nevera Mabe (código NV-0001). ' +
-        'Lo vi en NexVenta: https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+        'Lo vi en NexVenta: https://nexventamarketplace.danyswebdeve.workers.dev/p/nevera-mabe-nv-0001',
     );
   });
 
@@ -55,7 +55,7 @@ describe('whatsappMessage', () => {
     const message = whatsappMessage({
       title: 'Nevera Mabe',
       referenceCode: 'NV-0001',
-      url: 'https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+      url: 'https://nexventamarketplace.danyswebdeve.workers.dev/p/nevera-mabe-nv-0001',
       storeName: 'Mi Tienda',
     });
 
@@ -66,7 +66,7 @@ describe('whatsappMessage', () => {
     const message = whatsappMessage({
       title: 'Nevera Mabe',
       referenceCode: 'NV-0001',
-      url: 'https://nexventa.pages.dev/p/nevera-mabe-nv-0001',
+      url: 'https://nexventamarketplace.danyswebdeve.workers.dev/p/nevera-mabe-nv-0001',
       storeName: '   ',
     });
 

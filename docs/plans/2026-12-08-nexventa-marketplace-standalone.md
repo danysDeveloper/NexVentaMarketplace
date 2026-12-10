@@ -1,8 +1,8 @@
 # Feature: NexVenta Marketplace independiente + Backoffice
 
-**Status:** design approved (2026-12-08) — execution plan approved (G0); implementation in progress
+**Status:** design approved (2026-12-08) — execution plan approved (G0); implementation in progress; deployment amended to Cloudflare Workers (2026-12-10)
 **Risk:** critical (auth, RLS, datos públicos, Storage, despliegue en producción)
-**Rollback:** `git revert` en cada repo; Cloudflare Pages conserva el despliegue anterior; el proyecto Supabase es nuevo y aislado, y sus migraciones `down` no se ejecutan sin autorización explícita. El sistema privado actual no se toca.
+**Rollback:** `git revert` en cada repo; Cloudflare Workers conserva el despliegue anterior; el proyecto Supabase es nuevo y aislado, y sus migraciones `down` no se ejecutan sin autorización explícita. El sistema privado actual no se toca.
 
 ## Design
 
@@ -20,13 +20,26 @@ El dueño es una sola persona y el negocio es uno solo. No hay multi-tenant, com
 - Backoffice con estilos Hallmark, tema **Cobalt** (deal 3/3, seed `backoffice-marketplace-whatsapp-first-solo-d28d·c7da70bc·2026-12-07·r0`).
 - El sistema privado queda pausado; el trabajo se centra en los repos 2 y 3.
 
+#### Enmienda de despliegue (2026-12-10)
+
+El usuario autorizó expresamente pivotar de **Cloudflare Pages** a **Cloudflare Workers con assets estáticos + Workers Builds**. Motivo: la cuenta de Cloudflare ya no ofrece Pages en el dashboard (solo Workers) y la API rechaza crear proyectos Pages con GitHub porque falta el vínculo de la instalación de GitHub a nivel de cuenta (`8000011`). Los proyectos Pages Direct Upload no se pueden convertir a Git (`8000069`).
+
+Cambios respecto al plan original, limitados al mecanismo de despliegue:
+
+- Workers: `nexventamarketplace` y `nexventa-backoffice`, con Git conectado por Workers Builds (rama `main`), build command `npm run build` (Workers Builds instala dependencias antes) y deploy command `npx wrangler deploy`. Se conserva el nombre `nexventamarketplace` porque el usuario ya conectó ese Worker desde el dashboard y el nombre de un Worker no se puede renombrar sin crear otro.
+- URLs: `https://nexventamarketplace.danyswebdeve.workers.dev` y `https://nexventa-backoffice.danyswebdeve.workers.dev`.
+- La configuración de assets vive en `wrangler.jsonc` en cada repo. El storefront usa `not_found_handling: "404-page"`; el backoffice usa `not_found_handling: "single-page-application"`.
+- Workers static assets soporta `_headers` y `_redirects`, pero aplica `_redirects` **antes** de servir assets. Por eso el backoffice no usa `/* /index.html 200`; el fallback SPA se configura en `wrangler.jsonc`.
+- El deploy hook de Workers Builds sustituye al de Pages y se sigue guardando solo como secreto de `marketplace-rebuild`.
+- El resto del diseño, datos, seguridad, pantallas, pruebas y gates no cambia.
+
 ### 3. Objetivos
 
 - Dos repos independientes: `danysDeveloper/NexVentaMarketplace` (storefront Astro, público) y `danysDeveloper/NexVentaBackoffice` (Angular, privado).
 - Un proyecto Supabase nuevo y exclusivo del marketplace.
 - Backoffice con login de un solo dueño, CRUD de categorías, productos/publicaciones, imágenes y ajustes.
 - Publicación controlada: el backoffice valida, publica y dispara el rebuild del storefront.
-- Storefront estático en Cloudflare Pages, sin claves de Supabase en el navegador, con el diseño actual conservado.
+- Storefront estático en Cloudflare Workers, sin claves de Supabase en el navegador, con el diseño actual conservado.
 - Seguridad por RLS, bucket privado y secretos solo en servidor.
 - Accesibilidad WCAG AA, AXE 0 y responsive sin overflow.
 - Documentación suficiente para operar y desplegar sin depender de esta conversación.
@@ -78,15 +91,15 @@ El dueño es una sola persona y el negocio es uno solo. No hay multi-tenant, com
                │ marketplace-feed (service role + build key)
                ▼
 ┌──────────────────────────────┐        ┌──────────────────────────────┐
-│ Cloudflare Pages             │        │ Cloudflare Pages             │
-│ nexventa-marketplace         │        │ nexventa-backoffice          │
+│ Cloudflare Workers           │        │ Cloudflare Workers           │
+│ nexventamarketplace           │        │ nexventa-backoffice          │
 │ HTML/CSS/JS/fotos estáticas  │        │ SPA Angular                  │
 └──────────────────────────────┘        └──────────────────────────────┘
 ```
 
 - **Storefront:** Astro estático. En cada build llama a `marketplace-feed`, descarga las imágenes firmadas, genera `src/data/feed.json`, el índice de búsqueda, el sitemap y las páginas. No lleva claves de Supabase al navegador.
 - **Backoffice:** SPA Angular estática. Usa `SUPABASE_URL` y `SUPABASE_ANON_KEY` con la sesión del dueño; toda la autorización vive en RLS.
-- **Publicación:** el backoffice escribe en Supabase y, cuando el dueño pulsa “Publicar cambios”, invoca `marketplace-rebuild`. Esa función valida el JWT y el owner, aplica un límite de frecuencia y llama al deploy hook de Cloudflare Pages. El build del storefront toma el feed actualizado.
+- **Publicación:** el backoffice escribe en Supabase y, cuando el dueño pulsa “Publicar cambios”, invoca `marketplace-rebuild`. Esa función valida el JWT y el owner, aplica un límite de frecuencia y llama al deploy hook de Cloudflare Workers. El build del storefront toma el feed actualizado.
 - **Aislamiento:** el sistema privado y su Supabase no se leen, no se escriben y no se despliegan desde este proyecto.
 
 ### 8. Repositorios
@@ -200,7 +213,7 @@ Todas las tablas llevan `user_id uuid not null references auth.users(id) on dele
 - `marketplace-rebuild` exige JWT, comprueba que el usuario es el owner, restringe CORS al origen del backoffice y limita a una solicitud cada 60 s.
 - El deploy hook de Cloudflare solo vive como secreto de la Edge Function.
 - Validación en cliente y constraints SQL; nada de `innerHTML` con datos del usuario.
-- CSP y cabeceras de seguridad en Cloudflare Pages para ambos sitios.
+- CSP y cabeceras de seguridad en Cloudflare Workers para ambos sitios.
 - Sin secretos en los repos; `.secrets/` ignorado.
 
 ### 13. Publicación y rebuild
@@ -215,12 +228,12 @@ Todas las tablas llevan `user_id uuid not null references auth.users(id) on dele
 
 ### 14. Entornos y secretos
 
-**Backoffice (Cloudflare Pages)**
+**Backoffice (Cloudflare Workers)**
 
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 
-**Storefront (Cloudflare Pages)**
+**Storefront (Cloudflare Workers)**
 
 - `MARKETPLACE_FEED_URL`
 - `MARKETPLACE_BUILD_KEY`
@@ -256,8 +269,8 @@ Todas las tablas llevan `user_id uuid not null references auth.users(id) on dele
 
 ### 17. Despliegue
 
-- **Cloudflare Pages `nexventa-marketplace`:** repo público, root `/`, build `npm ci && npm run build`, output `dist`, variables del storefront, deploy hook para rebuild.
-- **Cloudflare Pages `nexventa-backoffice`:** repo privado, root `/`, build `npm ci && npm run build`, output `dist/backoffice/browser`, variables del backoffice, `_redirects` SPA.
+- **Cloudflare Workers `nexventamarketplace`:** repo público, root `/`, Workers Builds con build `npm run build`, deploy `npx wrangler deploy`, assets `dist`, variables del storefront, deploy hook para rebuild.
+- **Cloudflare Workers `nexventa-backoffice`:** repo privado, root `/`, Workers Builds con build `npm run build`, deploy `npx wrangler deploy`, assets `dist/backoffice/browser`, fallback SPA en `wrangler.jsonc`, variables del backoffice.
 - **Supabase:** migraciones, funciones y secretos.
 - Los nombres de proyecto y subdominios son propuestas; se confirman antes de crear nada.
 - Ningún push, migración o despliegue se ejecuta sin autorización explícita.
@@ -281,7 +294,7 @@ Todas las tablas llevan `user_id uuid not null references auth.users(id) on dele
 | Pérdida de acceso al backoffice        | Restablecer contraseña desde Supabase; documentar el procedimiento                     |
 | Deriva entre repos y Supabase          | README, migraciones versionadas y variables documentadas                               |
 
-**Rollback:** `git revert` por repo; rollback de Cloudflare Pages al despliegue anterior; el proyecto Supabase es nuevo y aislado, y eliminarlo o revertir migraciones requiere autorización explícita.
+**Rollback:** `git revert` por repo; rollback de Cloudflare Workers al despliegue anterior; el proyecto Supabase es nuevo y aislado, y eliminarlo o revertir migraciones requiere autorización explícita.
 
 ## Specs
 
@@ -319,7 +332,7 @@ S11. Los tests cubren la lógica y los flujos críticos.
 Acceptance: Vitest, Playwright y tests de RLS pasan; el build falla limpio si el feed o una imagen fallan.
 
 S12. El despliegue está documentado y es reproducible.
-Acceptance: README con variables, migraciones, funciones, build y rollback; Cloudflare Pages y Supabase configurados según el documento.
+Acceptance: README con variables, migraciones, funciones, build y rollback; Cloudflare Workers y Supabase configurados según el documento.
 
 S13. El marketplace actual queda aislado y el catálogo nuevo empieza vacío.
 Acceptance: no hay datos del sistema privado en el nuevo Supabase; el marketplace del repo actual no se despliega.
@@ -341,7 +354,7 @@ Acceptance: no hay datos del sistema privado en el nuevo Supabase; el marketplac
 
 **Estado:** propuesto — pendiente de aprobación (2026-12-08)
 **Objetivo:** entregar los dos repos, el Supabase exclusivo, las Edge Functions y el despliegue descritos en S1–S13, sin tocar el sistema privado ni desplegar el marketplace antiguo.
-**Stack confirmado:** Node 24, Astro 7.4.13, Angular 22.3 standalone, TypeScript 6, Supabase (Postgres + Auth + Storage + Edge Functions), Vitest 5, Playwright 1.65, Cloudflare Pages, Hallmark Cobalt.
+**Stack confirmado:** Node 24, Astro 7.4.13, Angular 22.3 standalone, TypeScript 6, Supabase (Postgres + Auth + Storage + Edge Functions), Vitest 5, Playwright 1.65, Cloudflare Workers (static assets + Workers Builds), Hallmark Cobalt.
 **Repos locales:** `C:\Users\DanysDev\Projects\nexventa-marketplace` y `C:\Users\DanysDev\Projects\nexventa-backoffice`.
 **Repos remotos:** `danysDeveloper/NexVentaMarketplace` (público) y `danysDeveloper/NexVentaBackoffice` (privado).
 **Proyecto Supabase:** `nexventa-marketplace`, ref `lxiomidrlsyrsybwbjaq`, región `us-east-2`.
@@ -368,7 +381,7 @@ Acceptance: no hay datos del sistema privado en el nuevo Supabase; el marketplac
 | **G2** | Aplicar migraciones y ejecutar el test RLS en el proyecto nuevo     | «Autorizo G2»                                                    |
 | **G3** | Desplegar Edge Functions y fijar secretos                           | «Autorizo G3»                                                    |
 | **G4** | Crear remotos y hacer push a los dos repos de GitHub                | «Autorizo G4»                                                    |
-| **G5** | Crear proyectos Cloudflare Pages, deploy hook y desplegar           | «Autorizo G5»                                                    |
+| **G5** | Crear Workers de Cloudflare, deploy hook y desplegar                           | «Autorizo G5»                                                    |
 | **G6** | Crear usuario E2E y limpiar sus datos en el proyecto nuevo          | «Autorizo G6»                                                    |
 | **G7** | Smoke final con publicación real y rebuild                          | «Autorizo G7»                                                    |
 
@@ -379,7 +392,7 @@ Los gates son acumulables solo si el usuario los nombra expresamente. Aprobar G0
 | Dato                                                                                   | Necesario para                   | Estado    |
 | -------------------------------------------------------------------------------------- | -------------------------------- | --------- |
 | WhatsApp real del negocio (8–15 dígitos, con código de país)                           | Publicar el primer producto y G7 | Recibido: `+5355648133` |
-| `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`                                       | T9.2–T9.5                        | Pendiente |
+| `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`                                       | T9.2–T9.5                        | Recibido  |
 | Autorización expresa de G1–G7                                                          | Cada mutación remota             | Pendiente |
 | Confirmación de las rutas locales propuestas (`C:\Users\DanysDev\Projects\...`)        | T0.2 y T4.1                      | Confirmado con G0 |
 | Confirmación de que la contraseña inicial del admin se guarde en `.secrets/deploy.env` | G1                               | Confirmado con G0 |
@@ -397,10 +410,10 @@ Los gates son acumulables solo si el usuario los nombra expresamente. Aprobar G0
 | `MARKETPLACE_OWNER_ID`       | `.secrets/deploy.env`, Supabase Functions                         | No sensible | UUID del admin                                            |
 | `MARKETPLACE_BUILD_KEY`      | `.secrets/deploy.env`, Supabase Functions, Cloudflare marketplace | **No**      | Header `x-marketplace-build-key`                          |
 | `MARKETPLACE_FEED_URL`       | Cloudflare marketplace                                            | Sí          | `https://<ref>.supabase.co/functions/v1/marketplace-feed` |
-| `PUBLIC_SITE_URL`            | Cloudflare marketplace                                            | Sí          | `https://nexventa-marketplace.pages.dev`                  |
+| `PUBLIC_SITE_URL`            | Cloudflare Workers marketplace                                    | Sí          | `https://nexventamarketplace.danyswebdeve.workers.dev`    |
 | `CLOUDFLARE_DEPLOY_HOOK_URL` | `.secrets/deploy.env`, Supabase Functions                         | **No**      | Dispara el build                                          |
-| `CLOUDFLARE_API_TOKEN`       | `.secrets/deploy.env`                                             | **No**      | Cloudflare API (pendiente)                                |
-| `CLOUDFLARE_ACCOUNT_ID`      | `.secrets/deploy.env`                                             | No sensible | Cloudflare API (pendiente)                                |
+| `CLOUDFLARE_API_TOKEN`       | `.secrets/deploy.env`                                             | **No**      | Cloudflare API                                            |
+| `CLOUDFLARE_ACCOUNT_ID`      | `.secrets/deploy.env`                                             | No sensible | Cloudflare API                                            |
 | `BACKOFFICE_ORIGINS`         | Supabase Functions                                                | No sensible | Orígenes CORS permitidos                                  |
 | `BACKOFFICE_ADMIN_PASSWORD`  | `.secrets/deploy.env`                                             | **No**      | Contraseña inicial del admin                              |
 | `E2E_EMAIL` / `E2E_PASSWORD` | `.secrets/deploy.env`                                             | **No**      | Usuario de pruebas                                        |
@@ -1548,46 +1561,46 @@ npm run e2e:marketplace
 5. Cómo aplicar migraciones (`supabase link`, `db push`), ejecutar el test RLS y desplegar funciones.
 6. Cómo crear el bucket y las políticas (ya van en la migración).
 7. Cómo construir y probar en local (fixture, tests, E2E).
-8. Configuración exacta de Cloudflare Pages para ambos proyectos (build, output, env, deploy hook, `_redirects`, `_headers`).
-9. Rollback: `git revert`, rollback de Cloudflare Pages, migración `down` solo con autorización.
+8. Configuración exacta de Cloudflare Workers para ambos proyectos (Workers Builds, build/deploy commands, assets, env, deploy hook, `_headers`, fallback SPA).
+9. Rollback: `git revert`, rollback de Cloudflare Workers, migración `down` solo con autorización.
 10. Operación: publicar cambios, qué hacer si el rebuild falla, cómo verificar el feed, cómo limpiar imágenes huérfanas (manual y autorizado).
 
 **Verificación:** un lector sin esta conversación puede reproducir el despliegue.
 **Commit:** `docs: document setup, deploy and operations`.
 
-#### T9.2 G5 — Cloudflare Pages del marketplace
+#### T9.2 G5 — Cloudflare Workers del marketplace
 
-**Gate:** G5 (requiere `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`).
+**Gate:** G5 (requiere `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y el build token de Workers Builds).
 **Pasos:**
 
-1. Crear el proyecto Pages `nexventa-marketplace` conectado a `danysDeveloper/NexVentaMarketplace`, rama `main`.
-2. Build command: `npm ci && npm run build`; output: `dist`.
-3. Variables: `MARKETPLACE_FEED_URL`, `MARKETPLACE_BUILD_KEY`, `PUBLIC_SITE_URL`.
-4. Crear el deploy hook y guardarlo en `.secrets/deploy.env` como `CLOUDFLARE_DEPLOY_HOOK_URL` (sin imprimirlo).
-5. Añadir `public/_headers` al storefront con `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` y CSP:
+1. Crear el Worker `nexventamarketplace` con assets estáticos y conectarlo mediante Workers Builds a `danysDeveloper/NexVentaMarketplace`, rama `main`.
+2. `wrangler.jsonc`: assets `./dist`, `not_found_handling: "404-page"`. Build command `npm run build`; deploy command `npx wrangler deploy`.
+3. Variables: `MARKETPLACE_FEED_URL`, `MARKETPLACE_BUILD_KEY` (secreta), `PUBLIC_SITE_URL`.
+4. Crear el deploy hook del Worker y guardarlo en `.secrets/deploy.env` como `CLOUDFLARE_DEPLOY_HOOK_URL` (sin imprimirlo).
+5. `public/_headers` ya existe en el storefront con `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` y CSP:
    `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
    `'unsafe-inline'` se limita al JSON-LD y al estilo inline de build; no hay HTML de usuario sin escapar.
-6. Primer deploy; verificar `https://nexventa-marketplace.pages.dev` (200, catálogo vacío, sin errores de consola).
+6. Primer build/deploy; verificar `https://nexventamarketplace.danyswebdeve.workers.dev` (200, catálogo vacío, sin errores de consola) y que las cabeceras CSP se aplican.
 7. Verificar que el build llamó al feed y que `dist` no contiene la build key.
 
-**Verificación:** el sitio responde y el deploy hook existe.
+**Verificación:** el sitio responde, las cabeceras se aplican y el deploy hook existe.
 **Commit:** no.
 
-#### T9.3 G5 — Cloudflare Pages del backoffice
+#### T9.3 G5 — Cloudflare Workers del backoffice
 
 **Gate:** G5.
 **Pasos:**
 
-1. Crear el proyecto Pages `nexventa-backoffice` conectado a `danysDeveloper/NexVentaBackoffice`, rama `main`.
-2. Build command: `npm ci && npm run build`; output: `dist/backoffice/browser`.
+1. Crear el Worker `nexventa-backoffice` con assets estáticos y conectarlo mediante Workers Builds a `danysDeveloper/NexVentaBackoffice`, rama `main`.
+2. `wrangler.jsonc`: assets `./dist/backoffice/browser`, `not_found_handling: "single-page-application"`. Build command `npm run build`; deploy command `npx wrangler deploy`.
 3. Variables: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable).
-4. Añadir `public/_redirects` con `/* /index.html 200`.
-5. Añadir `public/_headers` con `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` y CSP:
+4. `public/_headers` ya existe con `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` y CSP:
    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lxiomidrlsyrsybwbjaq.supabase.co; font-src 'self'; connect-src 'self' https://lxiomidrlsyrsybwbjaq.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
    `style-src 'unsafe-inline'` es necesario porque Angular inyecta estilos de componentes; `img-src blob:` cubre las previsualizaciones locales de imágenes.
-6. Deploy; verificar login, CSP y ausencia de `service_role`.
+5. No usar `/* /index.html 200` en `_redirects`: en Workers static assets los redirects se aplican antes de los assets y romperían JS/CSS. El fallback SPA vive en `wrangler.jsonc`.
+6. Deploy; verificar login, una ruta profunda (devuelve `index.html`), CSP y ausencia de `service_role`.
 
-**Verificación:** login carga en `https://nexventa-backoffice.pages.dev`; no hay violaciones CSP en consola.
+**Verificación:** login carga en `https://nexventa-backoffice.danyswebdeve.workers.dev`; la ruta profunda funciona; no hay violaciones CSP en consola.
 **Commit:** no.
 
 #### T9.4 G3/G5 — Desplegar `marketplace-rebuild`

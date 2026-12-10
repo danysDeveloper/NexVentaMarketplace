@@ -25,6 +25,7 @@ e2e/shots/
 coverage/
 
 # Tooling
+.wrangler/
 .supabase/
 supabase/.temp/
 .hallmark/

@@ -21,7 +21,7 @@ interface Props {
 }
 
 const { listing } = Astro.props;
-const fallbackSite = new URL('https://nexventa.pages.dev');
+const fallbackSite = new URL('https://nexventamarketplace.danyswebdeve.workers.dev');
 const site = Astro.site ?? fallbackSite;
 const path = publicPath(listing.slug, listing.reference_code);
 const url = new URL(path, site).href;

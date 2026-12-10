@@ -3,7 +3,7 @@ import type { APIRoute } from 'astro';
 import { categoryPath, publicPath } from '../lib/paths';
 import { categories, listings } from '../lib/site';
 
-const FALLBACK_SITE = 'https://nexventa.pages.dev';
+const FALLBACK_SITE = 'https://nexventamarketplace.danyswebdeve.workers.dev';
 
 function escapeXml(value: string): string {
   return value

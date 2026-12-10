@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-const FALLBACK_SITE = 'https://nexventa.pages.dev';
+const FALLBACK_SITE = 'https://nexventamarketplace.danyswebdeve.workers.dev';
 
 export const GET: APIRoute = ({ site }) => {
   const base = site ?? new URL(FALLBACK_SITE);

@@ -27,7 +27,7 @@ const {
   ogImageWidth = 1200,
   ogImageHeight = 630,
 } = Astro.props;
-const fallbackSite = new URL('https://nexventa.pages.dev');
+const fallbackSite = new URL('https://nexventamarketplace.danyswebdeve.workers.dev');
 const site = Astro.site ?? fallbackSite;
 const canonicalPath =
   Astro.url.pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '') || '/';
