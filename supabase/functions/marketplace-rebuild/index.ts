@@ -118,10 +118,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return json({ error: 'rebuild_failed' }, 502, cors);
   }
 
+  // La fecha se captura después del deploy hook: el trigger `touch_updated_at`
+  // escribe `updated_at` en la misma transacción, así que ambos valores quedan
+  // a milisegundos y el estado no se queda «pendiente» para siempre.
   const { error: updateError } = await serviceClient
     .from('marketplace_settings')
     .upsert(
-      { user_id: ownerId, last_rebuild_requested_at: now.toISOString() },
+      { user_id: ownerId, last_rebuild_requested_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
 
