@@ -1,6 +1,6 @@
 # Feature: NexVenta Marketplace independiente + Backoffice
 
-**Status:** design approved (2026-12-08) — execution plan approved (G0); implementation in progress; deployment amended to Cloudflare Workers (2026-12-10)
+**Status:** design approved (2026-12-08) — execution plan approved (G0); implemented, deployed and handed off (2026-12-11); deployment amended to Cloudflare Workers (2026-12-10)
 **Risk:** critical (auth, RLS, datos públicos, Storage, despliegue en producción)
 **Rollback:** `git revert` en cada repo; Cloudflare Workers conserva el despliegue anterior; el proyecto Supabase es nuevo y aislado, y sus migraciones `down` no se ejecutan sin autorización explícita. El sistema privado actual no se toca.
 
@@ -339,16 +339,16 @@ Acceptance: no hay datos del sistema privado en el nuevo Supabase; el marketplac
 
 ## Tasks
 
-- [ ] T1 -> S1/S13: crear la estructura de los dos repos y copiar el storefront actual.
-- [ ] T2 -> S2/S9: escribir y aplicar las migraciones del Supabase nuevo (tablas, RLS, Storage, funciones).
-- [ ] T3 -> S2/S7/S9: implementar y desplegar `marketplace-feed` y `marketplace-rebuild` con sus secretos.
-- [ ] T4 -> S3/S10: crear el backoffice Angular y el sistema visual Cobalt.
-- [ ] T5 -> S4/S5/S6: implementar login, categorías, publicaciones, imágenes y ajustes.
-- [ ] T6 -> S7: implementar publicación, estado de cambios y rebuild.
-- [ ] T7 -> S8: adaptar el storefront al nuevo feed y a los textos configurables.
-- [ ] T8 -> S10/S11: tests unitarios, E2E, AXE y responsive.
-- [ ] T9 -> S11/S12: documentación, despliegue y verificación de extremo a extremo.
-- [ ] T10 -> S13: verificar aislamiento y cerrar el traspaso.
+- [x] T1 -> S1/S13: crear la estructura de los dos repos y copiar el storefront actual.
+- [x] T2 -> S2/S9: escribir y aplicar las migraciones del Supabase nuevo (tablas, RLS, Storage, funciones).
+- [x] T3 -> S2/S7/S9: implementar y desplegar `marketplace-feed` y `marketplace-rebuild` con sus secretos.
+- [x] T4 -> S3/S10: crear el backoffice Angular y el sistema visual Cobalt.
+- [x] T5 -> S4/S5/S6: implementar login, categorías, publicaciones, imágenes y ajustes.
+- [x] T6 -> S7: implementar publicación, estado de cambios y rebuild.
+- [x] T7 -> S8: adaptar el storefront al nuevo feed y a los textos configurables.
+- [x] T8 -> S10/S11: tests unitarios, E2E, AXE y responsive.
+- [x] T9 -> S11/S12: documentación, despliegue y verificación de extremo a extremo.
+- [x] T10 -> S13: verificar aislamiento y cerrar el traspaso.
 
 ## Execution Plan
 
@@ -1687,19 +1687,19 @@ npm run e2e:marketplace
 
 ### Criterios de aceptación finales
 
-- [ ] S1: ambos repos compilan sin imports del repo actual.
-- [ ] S2: el Supabase nuevo solo contiene objetos `marketplace_*` y Storage.
-- [ ] S3: sin sesión no se entra; registro desactivado; RLS bloquea a terceros.
-- [ ] S4: categorías con slug estable, renombrar y reordenar; sin borrado con productos.
-- [ ] S5: publicaciones con precio único y hasta 5 imágenes; publicar/despublicar.
-- [ ] S6: WhatsApp, nombre, home y SEO editables y reflejados tras el build.
-- [ ] S7: publicar exige precio, categoría y WhatsApp; rebuild solo con cambios pendientes.
-- [ ] S8: 8/8 E2E públicos, AXE 0, sin overflow.
-- [ ] S9: `anon` sin acceso; bucket privado; sin `service_role` en bundles.
-- [ ] S10: Hallmark Cobalt, stamp, sloplint sin FAIL, AXE 0.
-- [ ] S11: Vitest, Playwright y RLS verdes; build falla limpio.
-- [ ] S12: README reproducible; Cloudflare y Supabase documentados.
-- [ ] S13: catálogo nuevo vacío; marketplace antiguo congelado y no desplegado.
+- [x] S1: ambos repos compilan sin imports del repo actual.
+- [x] S2: el Supabase nuevo solo contiene objetos `marketplace_*` y Storage.
+- [x] S3: sin sesión no se entra; registro desactivado; RLS bloquea a terceros.
+- [x] S4: categorías con slug estable, renombrar y reordenar; sin borrado con productos.
+- [x] S5: publicaciones con precio único y hasta 5 imágenes; publicar/despublicar.
+- [x] S6: WhatsApp, nombre, home y SEO editables y reflejados tras el build.
+- [x] S7: publicar exige precio, categoría y WhatsApp; rebuild solo con cambios pendientes.
+- [x] S8: 8/8 E2E públicos, AXE 0, sin overflow.
+- [x] S9: `anon` sin acceso; bucket privado; sin `service_role` en bundles.
+- [x] S10: Hallmark Cobalt, stamp, sloplint sin FAIL, AXE 0.
+- [x] S11: Vitest, Playwright y RLS verdes; build falla limpio.
+- [x] S12: README reproducible; Cloudflare y Supabase documentados.
+- [x] S13: catálogo nuevo vacío; marketplace antiguo congelado y no desplegado.
 
 ### Riesgos operativos del plan
 
@@ -1711,6 +1711,66 @@ npm run e2e:marketplace
 | Un rebuild se dispara en pruebas                     | E2E no pulsa `Publicar cambios`; el 202 solo se prueba en G7                                       |
 | La contraseña del admin se pierde                    | Está en `.secrets/deploy.env`; se restablece desde Supabase y se documenta                         |
 | El build del storefront falla por una imagen         | `prepare-feed` falla antes de escribir el feed; Cloudflare conserva el despliegue anterior         |
+
+## Estado final y traspaso (2026-12-11)
+
+**Estado:** plan completado. T1–T10 ejecutadas; G0–G7 ejecutados y verificados en producción. El marketplace nuevo está operativo, aislado del sistema privado y documentado para operarlo sin esta conversación.
+
+### Enlaces y recursos
+
+| Recurso | Valor |
+| --- | --- |
+| Storefront | `https://nexventamarketplace.danyswebdeve.workers.dev` |
+| Backoffice | `https://nexventa-backoffice.danyswebdeve.workers.dev` |
+| Repo storefront (público) | `https://github.com/danysDeveloper/NexVentaMarketplace` |
+| Repo backoffice (privado) | `https://github.com/danysDeveloper/NexVentaBackoffice` |
+| Supabase | proyecto `nexventa-marketplace`, ref `lxiomidrlsyrsybwbjaq`, región `us-east-2` |
+| Functions | `marketplace-feed` v4 `ACTIVE` (`verify_jwt=false`) y `marketplace-rebuild` v4 `ACTIVE` (`verify_jwt=true`) |
+| Cloudflare Workers | `nexventamarketplace` y `nexventa-backoffice`; sin proyectos de Pages |
+| Secretos locales | `nexventa-marketplace/.secrets/deploy.env` (ignorado; no se imprime) |
+| Operación | `nexventa-marketplace/docs/OPERATIONS.md`; README de cada repo |
+
+### Datos de producción
+
+- 0 publicaciones, 0 imágenes y 0 objetos en Storage.
+- 1 categoría: `Hogar` (`a29605c1-aaf3-48ff-a3ea-d082ad114277`, slug `hogar`).
+- 1 fila de ajustes con WhatsApp `5355648133`.
+- El producto y la imagen de prueba de G7 se borraron con autorización explícita; no quedan datos de prueba.
+
+### Verificación final
+
+- Storefront: `npm test` 52/52; `npm run e2e:marketplace` 8/8 con AXE 0; `npm run test:functions` 34/34; `npm run typecheck:functions` sin errores; `npm run verify:build` OK.
+- Backoffice: `npm test` 197/197; `npm run e2e` 13/13; AXE 0; sin overflow horizontal a 375/768/1024/1440.
+- RLS: `marketplace RLS OK`; `anon` sin grants ni acceso; bucket privado de 8 MB.
+- G7: publicar devolvió 202 y el build terminó en `success`; la segunda solicitud devolvió 429; despublicar devolvió 202 y el producto desapareció del storefront y del sitemap (22/22 comprobaciones).
+- Aislamiento: en `public` solo existen tablas `marketplace_*`; el ref del proyecto antiguo `bfvtnghhoduyzsqewebh` solo aparece en este documento de plan, no en código ni configuración; Cloudflare solo tiene los dos Workers nuevos; el fixture no está en `dist`; `.secrets/` no está versionado en ninguno de los dos repos; el worktree del marketplace antiguo conserva solo sus cambios previos conocidos y no se tocó.
+
+### Commits y push pendiente
+
+- Marketplace: `d14c62e` (`fix(rebuild): update settings row instead of upserting`), `d071c99` (`docs: document setup, deploy and operations`) y el commit de este handoff (`docs: record standalone marketplace handoff`). La rama `main` queda 3 commits por delante de `origin/main`.
+- Backoffice: `3dd75c9` (`docs: document setup, deploy and operations`). La rama `main` está 1 commit por delante de `origin/main`.
+- **No se ha hecho push.** Publicar estos commits requiere autorización explícita (G4); hasta entonces, el remoto no incluye el arreglo del rebuild ni la documentación.
+
+### Cómo operar
+
+1. Entrar al backoffice con el admin `nexventasagency@gmail.com`.
+2. Crear o editar categorías, publicaciones, imágenes o ajustes y guardar.
+3. Pulsar **Publicar cambios** y esperar al build de Cloudflare Workers.
+4. Verificar el storefront y el feed según `docs/OPERATIONS.md`.
+5. Si se pierde la contraseña, restablecerla desde Supabase y actualizar `.secrets/deploy.env`; el procedimiento está en `docs/OPERATIONS.md`, sección 4.
+
+### Limitaciones conocidas
+
+- El CLI de Supabase se cuelga en este host; la migración y las funciones se aplicaron por la Management API. El procedimiento canónico con CLI y la alternativa están documentados.
+- `npm run format:check` del backoffice falla en 15 archivos preexistentes (incluido `angular.json`); no forma parte de los criterios de aceptación y no se tocó para evitar cambios ajenos al plan.
+
+### Pendientes fuera de este plan (requieren autorización explícita)
+
+- Borrar el proveedor `PRUEBA T11 - borrar` (`b69813f7-670a-4784-9cf6-d02da73b2134`) del sistema privado.
+- Confirmar `cup_per_usd = 970`.
+- Cambiar la contraseña temporal del admin.
+- Borrar `C:\Users\DanysDev\Desktop\nexventa-acceso.txt`.
+- Hacer push de los commits pendientes de ambos repos.
 
 ## Log
 
