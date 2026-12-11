@@ -81,7 +81,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     .eq('user_id', ownerId)
     .maybeSingle();
 
-  if (settingsError) {
+  if (settingsError || !settings) {
     return json({ error: 'settings_unavailable' }, 500, cors);
   }
 
@@ -121,14 +121,18 @@ Deno.serve(async (request: Request): Promise<Response> => {
   // La fecha se captura después del deploy hook: el trigger `touch_updated_at`
   // escribe `updated_at` en la misma transacción, así que ambos valores quedan
   // a milisegundos y el estado no se queda «pendiente» para siempre.
-  const { error: updateError } = await serviceClient
+  //
+  // Se actualiza la fila existente; un `upsert` reinserta y dispara el trigger
+  // BEFORE INSERT de WhatsApp, que rechaza la fila sin número cuando ya hay
+  // publicaciones publicadas.
+  const { data: updatedSettings, error: updateError } = await serviceClient
     .from('marketplace_settings')
-    .upsert(
-      { user_id: ownerId, last_rebuild_requested_at: new Date().toISOString() },
-      { onConflict: 'user_id' },
-    );
+    .update({ last_rebuild_requested_at: new Date().toISOString() })
+    .eq('user_id', ownerId)
+    .select('user_id')
+    .maybeSingle();
 
-  if (updateError) {
+  if (updateError || !updatedSettings) {
     return json({ error: 'settings_unavailable' }, 500, cors);
   }
 
