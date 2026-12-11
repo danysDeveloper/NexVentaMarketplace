@@ -1,0 +1,415 @@
+# Operación de NexVenta Marketplace
+
+Documento de operación del marketplace independiente: arquitectura, variables, altas y recuperación del admin, migraciones, pruebas, despliegue en Cloudflare Workers, rollback y tareas del día a día.
+
+No contiene secretos. Las credenciales viven en `.secrets/deploy.env` (ignorado por Git) y en los secretos de Supabase/Cloudflare; nunca se imprimen ni se commitean.
+
+## 1. Arquitectura y aislamiento
+
+El marketplace es un producto independiente del sistema privado:
+
+- **Storefront:** Astro estático en el Worker `nexventamarketplace`.
+- **Backoffice:** SPA Angular en el Worker `nexventa-backoffice`.
+- **Datos:** proyecto Supabase `nexventa-marketplace`, ref `lxiomidrlsyrsybwbjaq`, región `us-east-2`.
+- **Repositorios:** `danysDeveloper/NexVentaMarketplace` (público) y `danysDeveloper/NexVentaBackoffice` (privado).
+
+Flujo de publicación:
+
+1. El dueño edita categorías, publicaciones, imágenes o ajustes en el backoffice.
+2. El backoffice escribe en Supabase con la sesión del dueño; RLS decide qué filas puede leer y escribir.
+3. Al pulsar **Publicar cambios**, el backoffice llama a la Edge Function `marketplace-rebuild` con el JWT de la sesión.
+4. `marketplace-rebuild` comprueba que el usuario es el owner, aplica un límite de 60 segundos y llama al deploy hook de Cloudflare Workers.
+5. Workers Builds ejecuta `npm run build` del storefront. El build descarga el feed con `x-marketplace-build-key`, materializa las imágenes y publica los assets estáticos.
+6. El storefront sirve el último build correcto. Si el build falla, Cloudflare conserva el despliegue anterior.
+
+Aislamiento:
+
+- El sistema privado, su Supabase y su marketplace antiguo no se leen, no se escriben y no se despliegan desde estos repos.
+- El Supabase nuevo solo contiene tablas `marketplace_*`, objetos de `storage.*` y objetos internos de `auth.*`.
+- El catálogo nuevo empezó vacío. El fixture de pruebas solo se usa en desarrollo, tests y builds locales; no se incluye en `dist`.
+
+## 2. Requisitos
+
+- Node.js 24 o superior.
+- npm 11.
+- PowerShell para los ejemplos de este documento.
+- Para desplegar o consultar Supabase: Supabase CLI o, si el CLI no funciona en el host, la Management API con `SUPABASE_ACCESS_TOKEN`.
+- Para desplegar en Cloudflare: `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`, o Workers Builds conectado a GitHub.
+- Para E2E: navegadores de Playwright (`npx playwright install chromium`).
+
+## 3. Variables de entorno
+
+### Storefront (build de Cloudflare Workers)
+
+| Variable | Pública | Uso |
+| --- | --- | --- |
+| `MARKETPLACE_FEED_URL` | Sí (solo build) | URL de `marketplace-feed`; se usa al construir, no en el navegador. |
+| `MARKETPLACE_BUILD_KEY` | **No** | Header `x-marketplace-build-key` del feed; se guarda como secreto del Worker y de Supabase. |
+| `PUBLIC_SITE_URL` | Sí | Canonical, Open Graph y sitemap. Producción: `https://nexventamarketplace.danyswebdeve.workers.dev`. |
+
+Copia `.env.example` a `.env` para ejecutar un build de producción en local. `.env` y `.env.*` están ignorados.
+
+### Backoffice
+
+| Variable | Pública | Uso |
+| --- | --- | --- |
+| `SUPABASE_URL` | Sí | URL del proyecto Supabase. |
+| `SUPABASE_ANON_KEY` | Sí (publishable) | Clave pública; RLS protege los datos. |
+
+`scripts/write-environment.mjs` genera `src/environments/environment.ts` (ignorado) a partir de estas variables o de `.env.local`. Se ejecuta automáticamente en `npm start`, `npm run build` y `npm test`.
+
+### Edge Functions (secretos de Supabase)
+
+| Variable | Pública | Uso |
+| --- | --- | --- |
+| `SUPABASE_URL` | No | La inyecta Supabase. |
+| `SUPABASE_SERVICE_ROLE_KEY` | **No** | La inyecta Supabase; solo la usan las funciones. |
+| `MARKETPLACE_OWNER_ID` | No sensible | UUID del usuario admin; delimita los datos del marketplace. |
+| `MARKETPLACE_BUILD_KEY` | **No** | Debe coincidir con el secreto del Worker del storefront. |
+| `BACKOFFICE_ORIGINS` | No sensible | Orígenes CORS permitidos, separados por coma. |
+| `CLOUDFLARE_DEPLOY_HOOK_URL` | **No** | Deploy hook de Workers Builds; solo lo conoce `marketplace-rebuild`. |
+
+### Secretos locales (`.secrets/deploy.env`)
+
+Contiene, entre otros: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_DEPLOY_HOOK_URL`, `MARKETPLACE_OWNER_ID`, `MARKETPLACE_BUILD_KEY`, `BACKOFFICE_ADMIN_PASSWORD`, `E2E_EMAIL` y `E2E_PASSWORD`.
+
+Para cargarlos en la sesión de PowerShell sin imprimirlos:
+
+```powershell
+Get-Content '.secrets/deploy.env' | ForEach-Object {
+  if ($_ -match '^([A-Za-z0-9_]+)=(.*)$') {
+    [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+  }
+}
+```
+
+Nunca ejecutes `Get-Content` sobre el archivo completo en una terminal compartida, ni pegues sus valores en issues, logs o commits.
+
+## 4. Usuario admin y restablecimiento de contraseña
+
+El backoffice solo admite al usuario dueño. El registro público está desactivado (`disable_signup = true`).
+
+- Admin: `nexventasagency@gmail.com`.
+- El id del admin debe coincidir con `MARKETPLACE_OWNER_ID`.
+- La contraseña inicial está en `.secrets/deploy.env` como `BACKOFFICE_ADMIN_PASSWORD`.
+
+Alta o verificación desde el dashboard de Supabase:
+
+1. Entra en **Authentication > Users**.
+2. Crea el usuario con **Add user** y marca la confirmación de email, o verifica que el usuario existente tenga `email_confirmed_at`.
+3. Confirma en **Authentication > Providers > Email** que el registro público sigue desactivado.
+
+Alta desde la Admin API (sin imprimir la contraseña):
+
+```powershell
+$headers = @{
+  apikey = $env:SUPABASE_SERVICE_ROLE_KEY
+  Authorization = "Bearer $env:SUPABASE_SERVICE_ROLE_KEY"
+  'Content-Type' = 'application/json'
+}
+$body = @{
+  email = 'nexventasagency@gmail.com'
+  password = $env:BACKOFFICE_ADMIN_PASSWORD
+  email_confirm = $true
+} | ConvertTo-Json
+$user = Invoke-RestMethod -Method Post -Uri "$env:SUPABASE_URL/auth/v1/admin/users" -Headers $headers -Body $body
+```
+
+Si el usuario ya existe, localízalo en **Authentication > Users** y usa su `id`; no crees duplicados.
+
+Restablecer la contraseña:
+
+1. **Dashboard:** **Authentication > Users**, abre el menú del usuario y usa la opción de restablecer contraseña o enviar recuperación.
+2. **Admin API:** fija una contraseña nueva y guárdala en `.secrets/deploy.env` sin imprimirla:
+
+```powershell
+$bytes = New-Object byte[] 24
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$newPassword = [Convert]::ToBase64String($bytes).Replace('+','-').Replace('/','_').TrimEnd('=')
+
+$headers = @{
+  apikey = $env:SUPABASE_SERVICE_ROLE_KEY
+  Authorization = "Bearer $env:SUPABASE_SERVICE_ROLE_KEY"
+  'Content-Type' = 'application/json'
+}
+$body = @{ password = $newPassword } | ConvertTo-Json
+Invoke-RestMethod -Method Put -Uri "$env:SUPABASE_URL/auth/v1/admin/users/$env:MARKETPLACE_OWNER_ID" -Headers $headers -Body $body
+Add-Content '.secrets/deploy.env' "BACKOFFICE_ADMIN_PASSWORD=$newPassword"
+```
+
+Si cambia el usuario admin, actualiza `MARKETPLACE_OWNER_ID` en `.secrets/deploy.env` y en los secretos de Supabase. Las filas existentes pertenecen al `user_id` anterior; un cambio de cuenta no las migra automáticamente.
+
+## 5. Migraciones, RLS y Edge Functions
+
+### Migraciones
+
+```powershell
+Set-Location 'C:\Users\DanysDev\Projects\nexventa-marketplace'
+npx supabase link --project-ref $env:SUPABASE_PROJECT_REF --password $env:SUPABASE_DB_PASSWORD
+npx supabase db push
+npx supabase db lint --linked
+```
+
+La migración base es `supabase/migrations/0001_marketplace.sql` y es idempotente. Crea las cuatro tablas `marketplace_*`, los triggers, las RPCs, las políticas RLS y el bucket privado. El `down` (`0001_marketplace.down.sql`) es destructivo y solo se ejecuta con autorización explícita.
+
+Nota de este host: el CLI de Supabase se quedó colgado al vincular/desplegar. La migración y las funciones se aplicaron por la Management API. Si el CLI falla, usa `psql` con la cadena del proyecto o la Management API (`POST https://api.supabase.com/v1/projects/{ref}/database/query`) con el token de `.secrets/deploy.env`, sin imprimir la contraseña.
+
+### Test de RLS
+
+Con los secretos cargados:
+
+```powershell
+$mgmt = @{
+  Authorization = "Bearer $env:SUPABASE_ACCESS_TOKEN"
+  'Content-Type' = 'application/json'
+}
+$sql = Get-Content 'supabase/tests/marketplace_rls.sql' -Raw
+Invoke-RestMethod -Method Post `
+  -Uri "https://api.supabase.com/v1/projects/$env:SUPABASE_PROJECT_REF/database/query" `
+  -Headers $mgmt -Body (@{ query = $sql } | ConvertTo-Json -Depth 3)
+```
+
+Resultado esperado: `marketplace RLS OK`. La suite termina con `rollback`, así que no deja datos de prueba.
+
+Comprobaciones de esquema útiles:
+
+```sql
+select table_name
+from information_schema.tables
+where table_schema = 'public' and table_name like 'marketplace_%'
+order by 1;
+
+select grantee, table_name, privilege_type
+from information_schema.role_table_grants
+where table_schema = 'public' and table_name like 'marketplace_%'
+  and grantee in ('anon', 'authenticated')
+order by 1, 2, 3;
+```
+
+Esperado: solo tablas `marketplace_*` y cero filas de `anon`.
+
+### Secretos y despliegue de funciones
+
+Guarda los secretos de las funciones en `supabase/.env.functions` (ignorado) y aplícalos:
+
+```powershell
+npx supabase secrets set --project-ref $env:SUPABASE_PROJECT_REF --env-file supabase/.env.functions
+npx supabase functions deploy marketplace-feed --project-ref $env:SUPABASE_PROJECT_REF --no-verify-jwt
+npx supabase functions deploy marketplace-rebuild --project-ref $env:SUPABASE_PROJECT_REF
+```
+
+`verify_jwt` debe coincidir con `supabase/config.toml`: `false` para `marketplace-feed` (se autentica con `x-marketplace-build-key`) y `true` para `marketplace-rebuild` (JWT + owner).
+
+Verificación del feed (sin imprimir la clave):
+
+```powershell
+Invoke-RestMethod -Uri "$env:SUPABASE_URL/functions/v1/marketplace-feed" `
+  -Headers @{ 'x-marketplace-build-key' = $env:MARKETPLACE_BUILD_KEY } |
+  Select-Object whatsapp, site
+```
+
+Esperado: `200` con el feed; `401` sin clave; `405` con `POST`.
+
+Verificación del rebuild:
+
+- Sin JWT: `401`.
+- Con JWT de un usuario que no es el owner: `403`.
+- Con JWT del owner: `202 {"status":"scheduled"}`.
+- Segunda solicitud inmediata del owner: `429 {"error":"rate_limited"}` con `Retry-After`.
+
+Si el CLI se cuelga, las funciones también se pueden desplegar con la Management API (`POST /v1/projects/{ref}/functions/deploy`) usando el mismo `verify_jwt`; este proyecto se desplegó así.
+
+## 6. Bucket de imágenes y políticas
+
+No hay que crear el bucket a mano: `0001_marketplace.sql` crea y actualiza `storage.buckets` con:
+
+- id y nombre: `marketplace-images`.
+- `public = false`.
+- Límite: 8 MB (`8388608`).
+- MIME permitidos: `image/jpeg`, `image/png`, `image/webp`.
+
+La política `marketplace_storage_images_own` permite a `authenticated` operar solo sobre objetos cuyo primer segmento de ruta sea su `auth.uid()`. La ruta que usa el backoffice es:
+
+```text
+<user_id>/<listing_id>/<uuid>.<ext>
+```
+
+El backoffice muestra las imágenes con URLs firmadas de una hora. El build del storefront descarga copias locales; el navegador del comprador nunca recibe la clave de servicio ni la ruta firmada de forma permanente.
+
+Si el bucket desaparece, vuelve a aplicar la migración (idempotente). No crees políticas globales sobre `storage.objects` para este bucket.
+
+## 7. Build y pruebas en local
+
+### Storefront
+
+```powershell
+npm install
+npm run dev               # Astro con el feed de prueba
+npm test                  # Vitest del storefront
+npm run check             # astro check con el feed de prueba
+npm run build:fixture     # build estático con el feed de prueba
+npm run preview           # sirve dist/ localmente
+npm run verify:build      # comprueba que dist/ no filtre claves privadas
+npm run e2e:marketplace   # Playwright + AXE del storefront
+npm run test:functions    # tests de las Edge Functions
+npm run typecheck:functions
+```
+
+Build de producción en local:
+
+```powershell
+$env:MARKETPLACE_FEED_URL = 'https://lxiomidrlsyrsybwbjaq.supabase.co/functions/v1/marketplace-feed'
+$env:MARKETPLACE_BUILD_KEY = '<clave de .secrets/deploy.env>'
+$env:PUBLIC_SITE_URL = 'https://nexventamarketplace.danyswebdeve.workers.dev'
+npm run build
+npm run verify:build
+```
+
+No pongas la clave directamente en el historial de la shell; cárgala desde `.secrets/deploy.env`.
+
+El fixture (`fixtures/feed.json`) es solo para `dev`, `build:fixture`, `check` y E2E. No se copia a `dist`.
+
+### Backoffice
+
+```powershell
+npm install
+# Crea .env.local con SUPABASE_URL y SUPABASE_ANON_KEY, o expórtalas en el entorno.
+npm start                 # ng serve; genera environment.ts
+npm test                  # Vitest
+npm run build             # build de producción
+npm run e2e               # Playwright + AXE + responsive
+```
+
+E2E del backoffice crea/actualiza un usuario de pruebas, siembra solo sus filas y las limpia en el teardown. **No ejecutes `npm run e2e` contra producción**: el teardown borra filas y restablece la contraseña del usuario E2E. El harness no pulsa **Publicar cambios** para no disparar un deploy real.
+
+## 8. Cloudflare Workers
+
+### Storefront `nexventamarketplace`
+
+- Repo: `danysDeveloper/NexVentaMarketplace`, rama `main`, root `/`.
+- Build command: `npm run build`.
+- Deploy command: `npx wrangler deploy`.
+- Assets: `./dist` con `not_found_handling: "404-page"` (`wrangler.jsonc`).
+- Variables: `MARKETPLACE_FEED_URL`, `MARKETPLACE_BUILD_KEY` (secreta) y `PUBLIC_SITE_URL`.
+- URL: `https://nexventamarketplace.danyswebdeve.workers.dev`.
+- CSP y cabeceras: `public/_headers` se copia a `dist/_headers`; permite `script-src 'self' 'unsafe-inline'` solo para el JSON-LD y el estilo inline del build.
+
+Deploy hook:
+
+1. En la configuración de Workers Builds del Worker, crea un deploy hook.
+2. Guárdalo como `CLOUDFLARE_DEPLOY_HOOK_URL` en `.secrets/deploy.env`.
+3. Fíjalo como secreto de Supabase para `marketplace-rebuild`.
+4. No lo publiques ni lo pongas en el repositorio.
+
+Despliegue manual autorizado:
+
+```powershell
+npm run build
+npx wrangler deploy
+```
+
+`wrangler` lee `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` del entorno.
+
+### Backoffice `nexventa-backoffice`
+
+- Repo: `danysDeveloper/NexVentaBackoffice`, rama `main`, root `/`.
+- Build command: `npm run build`.
+- Deploy command: `npx wrangler deploy`.
+- Assets: `./dist/backoffice/browser` con `not_found_handling: "single-page-application"` (`wrangler.jsonc`).
+- Variables: `SUPABASE_URL` y `SUPABASE_ANON_KEY` (publishable).
+- URL: `https://nexventa-backoffice.danyswebdeve.workers.dev`.
+- CSP y cabeceras: `public/_headers`; `connect-src` e `img-src` incluyen el host del proyecto Supabase.
+
+No añadas un catch-all `/* /index.html 200` en `_redirects`: Workers static assets aplica `_redirects` antes de resolver assets y rompería JS/CSS. El fallback SPA vive en `wrangler.jsonc`.
+
+La build de producción usa `optimization.styles.inlineCritical = false` en `angular.json`. Angular/Beasties genera un script inline para restaurar la hoja de estilos; el CSP `script-src 'self'` lo bloquea. No reactives `inlineCritical` sin ajustar el CSP.
+
+## 9. Rollback
+
+### Código y despliegue
+
+- **Git:** `git revert <commit>` en el repo afectado y push autorizado. Workers Builds vuelve a construir la rama `main`.
+- **Cloudflare Workers:** desde el dashboard del Worker, abre **Deployments**, elige el despliegue anterior y rollback; o ejecuta `npx wrangler rollback`. El último despliegue bueno se conserva si un build falla.
+- **Backoffice y storefront son independientes:** un rollback del backoffice no cambia el storefront, y viceversa.
+
+### Supabase
+
+- **Funciones:** vuelve a desplegar la versión anterior desde el dashboard o el CLI, o revierte el commit y redespliega.
+- **Secretos:** se pueden volver a fijar con `supabase secrets set`; un secreto nuevo reinicia la función.
+- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. Es irreversible y **solo se ejecuta con autorización explícita**, después de exportar los datos necesarios.
+- **Proyecto:** es nuevo y aislado; eliminarlo requiere autorización explícita y no afecta al sistema privado.
+
+### Datos
+
+El backoffice no borra publicaciones de forma dura. Para cualquier borrado manual (producto, imagen, objeto huérfano), confirma el alcance exacto y haz copia/exportación antes. Un borrado de fila no se puede deshacer.
+
+## 10. Operación diaria
+
+### Publicar cambios
+
+1. Inicia sesión en el backoffice.
+2. Crea o edita categorías, publicaciones, imágenes o ajustes.
+3. Guarda. El shell muestra **Cambios sin publicar**.
+4. Pulsa **Publicar cambios**. El estado pasa a **Publicando…** y luego a **Publicado**.
+5. Espera a que Workers Builds termine. El storefront cambia cuando el build publica los nuevos assets.
+
+Solo se publican las filas con `status = 'published'`; borradores y despublicados no aparecen en el storefront.
+
+### Si el rebuild falla
+
+1. Revisa el error en el backoffice y el log del build en Cloudflare Workers Builds.
+2. Causas habituales: feed no disponible, imagen que no descarga, fallo de validación o límite de frecuencia.
+3. Corrige el dato o la imagen y vuelve a pulsar **Publicar cambios**.
+4. El storefront mantiene el último despliegue bueno mientras el build falla.
+
+Códigos de `marketplace-rebuild`:
+
+- `401`: sesión ausente o expirada; vuelve a iniciar sesión.
+- `403`: el usuario no es el owner; revisa `MARKETPLACE_OWNER_ID`.
+- `429`: rate limit de 60 segundos; espera `Retry-After` y reintenta.
+- `202`: solicitud aceptada; el build corre en Cloudflare.
+
+### Verificar el feed
+
+```powershell
+Invoke-RestMethod -Uri "$env:SUPABASE_URL/functions/v1/marketplace-feed" `
+  -Headers @{ 'x-marketplace-build-key' = $env:MARKETPLACE_BUILD_KEY } |
+  Select-Object whatsapp, site, listings, categories
+```
+
+Comprueba que `listings` solo contiene publicadas, que `whatsapp` es el número real y que `site` tiene los textos configurados. No imprimas la clave ni la incluyas en capturas.
+
+### Limpiar imágenes huérfanas
+
+Un objeto de Storage puede quedar huérfano si se borra la fila de `marketplace_images` o la publicación sin borrar el archivo. La FK borra la fila de imagen en cascada, pero **no** borra el objeto de Storage.
+
+Listar candidatos (solo lectura):
+
+```sql
+select o.name
+from storage.objects o
+where o.bucket_id = 'marketplace-images'
+  and not exists (
+    select 1
+    from public.marketplace_images i
+    where i.storage_path = o.name
+  )
+order by o.name;
+```
+
+Antes de borrar:
+
+1. Revisa la lista y confirma que ningún objeto pertenece a una publicación en uso.
+2. Pide autorización explícita indicando los objetos exactos.
+3. Borra desde **Storage > marketplace-images** del dashboard o con la Storage API.
+4. Verifica de nuevo la lista y que el bucket sigue privado.
+
+No borres el bucket ni ejecutes el `down` de la migración para limpiar imágenes.
+
+### Comprobar que el build no filtra secretos
+
+```powershell
+npm run verify:build
+```
+
+Debe pasar sin encontrar `service_role`, claves privadas ni referencias a Supabase en `dist/`.
