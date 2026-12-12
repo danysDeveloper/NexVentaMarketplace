@@ -1,5 +1,9 @@
 import type {
   FeedCategory,
+  FeedHome,
+  FeedHomeBanner,
+  FeedHomeBlock,
+  FeedHomeSection,
   FeedImage,
   FeedListing,
   FeedSite,
@@ -16,6 +20,15 @@ const MAX_HERO_TITLE_LENGTH = 120;
 const MAX_HERO_SUBTITLE_LENGTH = 200;
 const MAX_SEO_TITLE_LENGTH = 80;
 const MAX_SEO_DESCRIPTION_LENGTH = 200;
+const MAX_HOME_BLOCKS = 40;
+const MAX_HOME_SECTION_TITLE_LENGTH = 80;
+const MAX_HOME_SECTION_SUBTITLE_LENGTH = 200;
+const MAX_HOME_SECTION_LISTINGS = 8;
+const MAX_HOME_BRAND_LENGTH = 60;
+const MAX_HOME_HEADLINE_LENGTH = 120;
+const MAX_HOME_DESCRIPTION_LENGTH = 240;
+const MAX_HOME_URL_LENGTH = 2048;
+const MAX_HOME_IMAGE_ALT_LENGTH = 200;
 const WHATSAPP_PATTERN = /^\d{8,15}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REFERENCE_PATTERN = /^NV-\d{4,9}$/i;
@@ -35,6 +48,8 @@ const PRIVATE_KEYS = new Set([
   'rate_used',
   'owner_id',
   'email',
+  'image_path',
+  'storage_path',
 ]);
 
 export class FeedValidationError extends Error {
@@ -73,7 +88,9 @@ export function parseFeed(value: unknown): PublicFeed {
     throw new FeedValidationError('whatsapp es obligatorio cuando hay publicaciones.');
   }
 
-  return { generated_at, whatsapp, site, categories, listings };
+  const home = parseHome(value['home'], listings);
+
+  return { generated_at, whatsapp, site, categories, listings, home };
 }
 
 function walk(value: unknown, path: string): void {
@@ -266,6 +283,162 @@ function parseImages(value: unknown, path: string): readonly FeedImage[] {
       sort_order: requireInteger(item['sort_order'], `${itemPath}.sort_order`),
     };
   });
+}
+
+function parseHome(value: unknown, listings: readonly FeedListing[]): FeedHome {
+  if (value === undefined) {
+    return { blocks: [] };
+  }
+
+  if (!isRecord(value)) {
+    throw new FeedValidationError('home debe ser un objeto.');
+  }
+
+  const rawBlocks = value['blocks'];
+  if (!Array.isArray(rawBlocks)) {
+    throw new FeedValidationError('home.blocks debe ser un arreglo.');
+  }
+
+  if (rawBlocks.length > MAX_HOME_BLOCKS) {
+    throw new FeedValidationError(
+      `home.blocks no puede tener más de ${MAX_HOME_BLOCKS} bloques.`,
+    );
+  }
+
+  const canonicalByCode = new Map(
+    listings.map((listing) => [listing.reference_code.toUpperCase(), listing.reference_code]),
+  );
+
+  return {
+    blocks: rawBlocks.map((block, index) =>
+      parseHomeBlock(block, `home.blocks[${index}]`, canonicalByCode),
+    ),
+  };
+}
+
+function parseHomeBlock(
+  value: unknown,
+  path: string,
+  canonicalByCode: ReadonlyMap<string, string>,
+): FeedHomeBlock {
+  if (!isRecord(value)) {
+    throw new FeedValidationError(`${path} debe ser un objeto.`);
+  }
+
+  const kind = value['kind'];
+  if (kind === 'section') {
+    return parseHomeSection(value, path, canonicalByCode);
+  }
+
+  if (kind === 'banner') {
+    return parseHomeBanner(value, path);
+  }
+
+  throw new FeedValidationError(`${path}.kind debe ser "section" o "banner".`);
+}
+
+function parseHomeSection(
+  value: Record<string, unknown>,
+  path: string,
+  canonicalByCode: ReadonlyMap<string, string>,
+): FeedHomeSection {
+  return {
+    kind: 'section',
+    title: requireNonEmptyString(
+      value['title'],
+      `${path}.title`,
+      MAX_HOME_SECTION_TITLE_LENGTH,
+    ),
+    subtitle: requireString(
+      value['subtitle'],
+      `${path}.subtitle`,
+      MAX_HOME_SECTION_SUBTITLE_LENGTH,
+    ),
+    listings: parseHomeSectionListings(
+      value['listings'],
+      `${path}.listings`,
+      canonicalByCode,
+    ),
+  };
+}
+
+function parseHomeSectionListings(
+  value: unknown,
+  path: string,
+  canonicalByCode: ReadonlyMap<string, string>,
+): readonly string[] {
+  if (!Array.isArray(value)) {
+    throw new FeedValidationError(`${path} debe ser un arreglo.`);
+  }
+
+  if (value.length > MAX_HOME_SECTION_LISTINGS) {
+    throw new FeedValidationError(
+      `${path} no puede tener más de ${MAX_HOME_SECTION_LISTINGS} referencias.`,
+    );
+  }
+
+  const seen = new Set<string>();
+  return value.map((item, index) => {
+    const itemPath = `${path}[${index}]`;
+    const code = requireReferenceCode(item, itemPath);
+    const key = code.toUpperCase();
+
+    if (seen.has(key)) {
+      throw new FeedValidationError(`La referencia "${code}" está duplicada en ${path}.`);
+    }
+    seen.add(key);
+
+    const canonical = canonicalByCode.get(key);
+    if (!canonical) {
+      throw new FeedValidationError(`${itemPath} no existe en listings.`);
+    }
+
+    return canonical;
+  });
+}
+
+function parseHomeBanner(
+  value: Record<string, unknown>,
+  path: string,
+): FeedHomeBanner {
+  return {
+    kind: 'banner',
+    brand: requireNonEmptyString(value['brand'], `${path}.brand`, MAX_HOME_BRAND_LENGTH),
+    headline: requireNonEmptyString(
+      value['headline'],
+      `${path}.headline`,
+      MAX_HOME_HEADLINE_LENGTH,
+    ),
+    description: requireString(
+      value['description'],
+      `${path}.description`,
+      MAX_HOME_DESCRIPTION_LENGTH,
+    ),
+    url: requireBannerUrl(value['url'], `${path}.url`),
+    image_url: requireImageUrl(value['image_url'], `${path}.image_url`),
+    image_alt: requireString(
+      value['image_alt'],
+      `${path}.image_alt`,
+      MAX_HOME_IMAGE_ALT_LENGTH,
+    ),
+  };
+}
+
+function requireBannerUrl(value: unknown, path: string): string {
+  const raw = requireNonEmptyString(value, path, MAX_HOME_URL_LENGTH);
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new FeedValidationError(`${path} no es una URL válida.`);
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new FeedValidationError(`${path} debe usar https.`);
+  }
+
+  return parsed.href;
 }
 
 function requireImageUrl(value: unknown, path: string): string {

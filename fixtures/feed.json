@@ -71,5 +71,27 @@
       "updated_at": "2026-11-29T10:00:00.000Z",
       "images": []
     }
-  ]
+  ],
+  "home": {
+    "blocks": [
+      {
+        "kind": "section",
+        "title": "Más vendidos",
+        "subtitle": "Los favoritos de la casa.",
+        "listings": [
+          "NV-0001",
+          "NV-0003"
+        ]
+      },
+      {
+        "kind": "banner",
+        "brand": "Tienda aliada",
+        "headline": "Equipa tu cocina con descuento",
+        "description": "Beneficio exclusivo para clientes de NexVenta.",
+        "url": "https://tienda.example/oferta",
+        "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "image_alt": "Cocina equipada de la tienda aliada"
+      }
+    ]
+  }
 }

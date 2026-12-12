@@ -33,12 +33,36 @@ export interface FeedListing {
   readonly images: readonly FeedImage[];
 }
 
+export interface FeedHomeSection {
+  readonly kind: 'section';
+  readonly title: string;
+  readonly subtitle: string;
+  readonly listings: readonly string[];
+}
+
+export interface FeedHomeBanner {
+  readonly kind: 'banner';
+  readonly brand: string;
+  readonly headline: string;
+  readonly description: string;
+  readonly url: string;
+  readonly image_url: string;
+  readonly image_alt: string;
+}
+
+export type FeedHomeBlock = FeedHomeSection | FeedHomeBanner;
+
+export interface FeedHome {
+  readonly blocks: readonly FeedHomeBlock[];
+}
+
 export interface PublicFeed {
   readonly generated_at: string;
   readonly whatsapp: string | null;
   readonly site: FeedSite;
   readonly categories: readonly FeedCategory[];
   readonly listings: readonly FeedListing[];
+  readonly home: FeedHome;
 }
 
 /** Imagen ya descargada y medida por el build. */
@@ -64,6 +88,36 @@ export interface SiteListing {
   readonly images: readonly SiteImage[];
 }
 
+export interface SiteBannerImage {
+  readonly local_path: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface SiteHomeSection {
+  readonly kind: 'section';
+  readonly title: string;
+  readonly subtitle: string;
+  readonly listings: readonly string[];
+}
+
+export interface SiteHomeBanner {
+  readonly kind: 'banner';
+  readonly brand: string;
+  readonly headline: string;
+  readonly description: string;
+  readonly url: string;
+  readonly image: SiteBannerImage;
+  readonly qr_path: string;
+}
+
+export type SiteHomeBlock = SiteHomeSection | SiteHomeBanner;
+
+export interface SiteHome {
+  readonly blocks: readonly SiteHomeBlock[];
+}
+
 /** Feed local escrito en `src/data/feed.json`, sin URLs firmadas. */
 export interface SiteFeed {
   readonly generated_at: string;
@@ -71,6 +125,7 @@ export interface SiteFeed {
   readonly site: FeedSite;
   readonly categories: readonly FeedCategory[];
   readonly listings: readonly SiteListing[];
+  readonly home: SiteHome;
 }
 
 /** Entrada mínima del índice de búsqueda client-side. */

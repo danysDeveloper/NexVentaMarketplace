@@ -44,6 +44,29 @@ interface FixtureFeed {
   listings: FixtureListing[];
 }
 
+interface FixtureHomeSection {
+  kind: 'section';
+  title: string;
+  subtitle: string;
+  listings: string[];
+}
+
+interface FixtureHomeBanner {
+  kind: 'banner';
+  brand: string;
+  headline: string;
+  description: string;
+  url: string;
+  image_url: string;
+  image_alt: string;
+}
+
+type FixtureHomeBlock = FixtureHomeSection | FixtureHomeBanner;
+
+interface FixtureHome {
+  blocks: FixtureHomeBlock[];
+}
+
 function makeFeed(): FixtureFeed {
   return {
     generated_at: '2026-12-05T00:00:00.000Z',
@@ -114,6 +137,36 @@ function firstListing(feed: FixtureFeed): FixtureListing {
     throw new Error('Falta la primera publicación del fixture.');
   }
   return listing;
+}
+
+const BANNER_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+function makeSection(overrides: Partial<FixtureHomeSection> = {}): FixtureHomeSection {
+  return {
+    kind: 'section',
+    title: 'Más vendidos',
+    subtitle: 'Los favoritos de la casa.',
+    listings: ['NV-0001', 'NV-0003'],
+    ...overrides,
+  };
+}
+
+function makeBanner(overrides: Partial<FixtureHomeBanner> = {}): FixtureHomeBanner {
+  return {
+    kind: 'banner',
+    brand: 'Tienda aliada',
+    headline: 'Equipa tu cocina con descuento',
+    description: 'Beneficio exclusivo para clientes de NexVenta.',
+    url: 'https://tienda.example/oferta',
+    image_url: BANNER_DATA_URL,
+    image_alt: 'Cocina equipada de la tienda aliada',
+    ...overrides,
+  };
+}
+
+function feedWithHome(blocks: FixtureHomeBlock[]): FixtureFeed & { home: FixtureHome } {
+  return { ...makeFeed(), home: { blocks } };
 }
 
 describe('parseFeed', () => {
@@ -325,6 +378,175 @@ describe('parseFeed', () => {
   it('rechaza un valor que no es un objeto', () => {
     expect(() => parseFeed(null)).toThrow(/objeto/i);
     expect(() => parseFeed([])).toThrow(/objeto/i);
+  });
+});
+
+describe('parseFeed home', () => {
+  it('devuelve home vacío cuando el feed no incluye home', () => {
+    expect(parseFeed(makeFeed()).home).toEqual({ blocks: [] });
+  });
+
+  it('conserva el orden y los campos de una sección y un banner válidos', () => {
+    const raw = feedWithHome([
+      makeSection({ listings: ['nv-0003', 'NV-0001'] }),
+      makeBanner(),
+    ]);
+
+    expect(parseFeed(raw).home.blocks).toEqual([
+      {
+        kind: 'section',
+        title: 'Más vendidos',
+        subtitle: 'Los favoritos de la casa.',
+        listings: ['NV-0003', 'NV-0001'],
+      },
+      {
+        kind: 'banner',
+        brand: 'Tienda aliada',
+        headline: 'Equipa tu cocina con descuento',
+        description: 'Beneficio exclusivo para clientes de NexVenta.',
+        url: 'https://tienda.example/oferta',
+        image_url: BANNER_DATA_URL,
+        image_alt: 'Cocina equipada de la tienda aliada',
+      },
+    ]);
+  });
+
+  it('acepta subtítulo, descripción y alt vacíos', () => {
+    const raw = feedWithHome([
+      makeSection({ subtitle: '' }),
+      makeBanner({ description: '', image_alt: '' }),
+    ]);
+
+    expect(parseFeed(raw).home.blocks).toMatchObject([
+      { kind: 'section', subtitle: '' },
+      { kind: 'banner', description: '', image_alt: '' },
+    ]);
+  });
+
+  it('normaliza la URL https del banner', () => {
+    const raw = feedWithHome([
+      makeBanner({ url: 'https://Tienda.Example/oferta' }),
+    ]);
+
+    expect(parseFeed(raw).home.blocks[0]).toMatchObject({
+      url: 'https://tienda.example/oferta',
+    });
+  });
+
+  it('acepta una data URL de imagen en el banner', () => {
+    const raw = feedWithHome([makeBanner({ image_url: BANNER_DATA_URL })]);
+
+    expect(parseFeed(raw).home.blocks[0]).toMatchObject({ image_url: BANNER_DATA_URL });
+  });
+
+  it('rechaza una referencia desconocida en una sección', () => {
+    const raw = feedWithHome([makeSection({ listings: ['NV-9999'] })]);
+
+    expect(() => parseFeed(raw)).toThrow(/home\.blocks\[0\]\.listings/i);
+  });
+
+  it('rechaza una referencia con formato inválido', () => {
+    const raw = feedWithHome([makeSection({ listings: ['NV-12'] })]);
+
+    expect(() => parseFeed(raw)).toThrow(/formato NV-0000/i);
+  });
+
+  it('rechaza referencias duplicadas sin distinguir mayúsculas', () => {
+    for (const listings of [
+      ['NV-0001', 'NV-0001'],
+      ['NV-0001', 'nv-0001'],
+    ]) {
+      const raw = feedWithHome([makeSection({ listings })]);
+
+      expect(() => parseFeed(raw)).toThrow(/duplicad/i);
+    }
+  });
+
+  it('rechaza una sección con más de ocho referencias', () => {
+    const listings = Array.from({ length: 9 }, (_, index) => `NV-000${index + 1}`);
+    const raw = feedWithHome([makeSection({ listings })]);
+
+    expect(() => parseFeed(raw)).toThrow(/listings/i);
+  });
+
+  it('rechaza más de cuarenta bloques', () => {
+    const blocks = Array.from({ length: 41 }, (_, index) =>
+      makeSection({ title: `Bloque ${index}` }),
+    );
+
+    expect(() => parseFeed(feedWithHome(blocks))).toThrow(/40 bloques/i);
+  });
+
+  it('rechaza una URL http en el banner', () => {
+    const raw = feedWithHome([makeBanner({ url: 'http://tienda.example/oferta' })]);
+
+    expect(() => parseFeed(raw)).toThrow(/\.url/i);
+  });
+
+  it('rechaza una URL no parseable en el banner', () => {
+    const raw = feedWithHome([makeBanner({ url: 'no-es-una-url' })]);
+
+    expect(() => parseFeed(raw)).toThrow(/\.url/i);
+  });
+
+  it('rechaza una imagen de banner inválida', () => {
+    const raw = feedWithHome([makeBanner({ image_url: 'http://example.test/banner.png' })]);
+
+    expect(() => parseFeed(raw)).toThrow(/image_url/i);
+  });
+
+  it('rechaza un alt de banner de más de 200 caracteres', () => {
+    const raw = feedWithHome([makeBanner({ image_alt: 'a'.repeat(201) })]);
+
+    expect(() => parseFeed(raw)).toThrow(/image_alt/i);
+  });
+
+  it('rechaza textos que superan sus límites', () => {
+    const cases: Array<[FixtureHomeBlock, RegExp]> = [
+      [makeSection({ title: 'a'.repeat(81) }), /title/i],
+      [makeSection({ subtitle: 'a'.repeat(201) }), /subtitle/i],
+      [makeBanner({ brand: 'a'.repeat(61) }), /brand/i],
+      [makeBanner({ headline: 'a'.repeat(121) }), /headline/i],
+      [makeBanner({ description: 'a'.repeat(241) }), /description/i],
+    ];
+
+    for (const [block, pattern] of cases) {
+      expect(() => parseFeed(feedWithHome([block]))).toThrow(pattern);
+    }
+  });
+
+  it('rechaza home nulo', () => {
+    const raw = { ...makeFeed(), home: null };
+
+    expect(() => parseFeed(raw)).toThrow(/home/i);
+  });
+
+  it('rechaza home sin blocks', () => {
+    const raw = { ...makeFeed(), home: {} } as unknown as FixtureFeed;
+
+    expect(() => parseFeed(raw)).toThrow(/home\.blocks/i);
+  });
+
+  it('rechaza blocks que no es un arreglo', () => {
+    const raw = { ...makeFeed(), home: { blocks: 'sección' } } as unknown as FixtureFeed;
+
+    expect(() => parseFeed(raw)).toThrow(/home\.blocks/i);
+  });
+
+  it('rechaza un bloque con kind desconocido', () => {
+    const raw = feedWithHome([
+      { kind: 'otro', title: 'Bloque' } as unknown as FixtureHomeBlock,
+    ]);
+
+    expect(() => parseFeed(raw)).toThrow(/kind/i);
+  });
+
+  it('rechaza las claves privadas commission, commission_usd, image_path y storage_path', () => {
+    for (const key of ['commission', 'commission_usd', 'image_path', 'storage_path']) {
+      const raw = { ...makeFeed(), [key]: 'privado' } as unknown as FixtureFeed;
+
+      expect(() => parseFeed(raw)).toThrow(new RegExp(key, 'i'));
+    }
   });
 });
 
