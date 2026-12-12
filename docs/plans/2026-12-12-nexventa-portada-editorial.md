@@ -749,7 +749,6 @@ export const HOME_LIMITS = {
   affiliateUrl: 2048,
 } as const;
 ```
-```
 
 - [ ] **Step 1: Escribir tests**
 
