@@ -4,6 +4,8 @@ import {
   FeedError,
   safeEqual,
   type FeedCategoryRow,
+  type FeedHomeBlockListingRow,
+  type FeedHomeBlockRow,
   type FeedImageRow,
   type FeedListingRow,
   type FeedSettingsRow,
@@ -50,7 +52,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
     auth: { persistSession: false },
   });
 
-  const [settingsResult, categoriesResult, listingsResult] = await Promise.all([
+  const [
+    settingsResult,
+    categoriesResult,
+    listingsResult,
+    homeBlocksResult,
+    homeBlockListingsResult,
+  ] = await Promise.all([
     client
       .from('marketplace_settings')
       .select('store_name, whatsapp_number, hero_title, hero_subtitle, seo_title, seo_description')
@@ -74,9 +82,26 @@ Deno.serve(async (request: Request): Promise<Response> => {
       .eq('status', 'published')
       .order('published_at', { ascending: false })
       .limit(1000),
+    client
+      .from('marketplace_home_blocks')
+      .select(
+        'id, kind, sort_order, is_active, title, subtitle, brand, headline, ' +
+          'description, affiliate_url, image_path, image_alt',
+      )
+      .eq('user_id', ownerId),
+    client
+      .from('marketplace_home_block_listings')
+      .select('block_id, listing_id, sort_order')
+      .eq('user_id', ownerId),
   ]);
 
-  if (settingsResult.error || categoriesResult.error || listingsResult.error) {
+  if (
+    settingsResult.error ||
+    categoriesResult.error ||
+    listingsResult.error ||
+    homeBlocksResult.error ||
+    homeBlockListingsResult.error
+  ) {
     console.error('marketplace-feed: query failed');
     return json({ error: 'feed_unavailable' }, 500);
   }
@@ -101,6 +126,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
       categories: (categoriesResult.data ?? []) as unknown as readonly FeedCategoryRow[],
       listings: rows,
       images,
+      homeBlocks: (homeBlocksResult.data ?? []) as unknown as readonly FeedHomeBlockRow[],
+      homeBlockListings: (homeBlockListingsResult.data ??
+        []) as unknown as readonly FeedHomeBlockListingRow[],
       signImage,
     });
 

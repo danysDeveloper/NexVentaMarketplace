@@ -34,11 +34,34 @@ export interface FeedImageRow {
   readonly sort_order: number;
 }
 
+export interface FeedHomeBlockRow {
+  readonly id: string;
+  readonly kind: 'section' | 'banner';
+  readonly sort_order: number;
+  readonly is_active: boolean;
+  readonly title: string | null;
+  readonly subtitle: string;
+  readonly brand: string | null;
+  readonly headline: string | null;
+  readonly description: string;
+  readonly affiliate_url: string | null;
+  readonly image_path: string | null;
+  readonly image_alt: string;
+}
+
+export interface FeedHomeBlockListingRow {
+  readonly block_id: string;
+  readonly listing_id: string;
+  readonly sort_order: number;
+}
+
 export interface FeedSource {
   readonly settings: FeedSettingsRow | null;
   readonly categories: readonly FeedCategoryRow[];
   readonly listings: readonly FeedListingRow[];
   readonly images: readonly FeedImageRow[];
+  readonly homeBlocks: readonly FeedHomeBlockRow[];
+  readonly homeBlockListings: readonly FeedHomeBlockListingRow[];
   signImage(path: string): Promise<string>;
 }
 
@@ -76,12 +99,34 @@ export interface FeedListing {
   readonly images: readonly FeedImage[];
 }
 
+export type FeedHomeBlock =
+  | {
+      readonly kind: 'section';
+      readonly title: string;
+      readonly subtitle: string;
+      readonly listings: readonly string[];
+    }
+  | {
+      readonly kind: 'banner';
+      readonly brand: string;
+      readonly headline: string;
+      readonly description: string;
+      readonly url: string;
+      readonly image_url: string;
+      readonly image_alt: string;
+    };
+
+export interface FeedHome {
+  readonly blocks: readonly FeedHomeBlock[];
+}
+
 export interface PublicFeed {
   readonly generated_at: string;
   readonly whatsapp: string | null;
   readonly site: FeedSite;
   readonly categories: readonly FeedCategory[];
   readonly listings: readonly FeedListing[];
+  readonly home: FeedHome;
 }
 
 export class FeedError extends Error {
@@ -103,6 +148,7 @@ type PublishedListingRow = FeedListingRow & {
 };
 
 const MAX_IMAGES = 5;
+const MAX_HOME_BLOCKS = 40;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REFERENCE_PATTERN = /^NV-[0-9]{4,}$/;
 
@@ -129,6 +175,7 @@ const PRIVATE_KEYS = new Set([
   'offer',
   'offers',
   'commission',
+  'commission_usd',
   'cost',
   'cost_usd',
   'margin',
@@ -245,13 +292,147 @@ export async function buildFeed(source: FeedSource): Promise<PublicFeed> {
     });
   }
 
+  const home = await buildHome(source, published);
+
   return {
     generated_at: new Date().toISOString(),
     whatsapp,
     site: siteFrom(source.settings),
     categories,
     listings,
+    home,
   };
+}
+
+/**
+ * Construye la portada editorial. Solo se publican bloques activos; las
+ * secciones se resuelven contra las publicaciones publicadas y los banners
+ * firman su imagen con la misma función que las fotos de producto.
+ */
+async function buildHome(
+  source: FeedSource,
+  published: readonly PublishedListingRow[],
+): Promise<FeedHome> {
+  const activeBlocks = source.homeBlocks
+    .filter((block) => block.is_active)
+    .sort(compareBlockOrder);
+
+  if (activeBlocks.length > MAX_HOME_BLOCKS) {
+    throw new FeedError('too_many_blocks', 409);
+  }
+
+  const referenceByListingId = new Map(
+    published.map((listing) => [listing.id, listing.reference_code]),
+  );
+
+  const listingsByBlockId = new Map<string, FeedHomeBlockListingRow[]>();
+  for (const row of source.homeBlockListings) {
+    const current = listingsByBlockId.get(row.block_id) ?? [];
+    current.push(row);
+    listingsByBlockId.set(row.block_id, current);
+  }
+
+  const blocks: FeedHomeBlock[] = [];
+  for (const block of activeBlocks) {
+    if (block.kind === 'banner') {
+      blocks.push(await bannerFrom(block, source.signImage));
+      continue;
+    }
+
+    if (block.kind !== 'section') {
+      throw new FeedError('home_block_invalid', 409);
+    }
+
+    const title = typeof block.title === 'string' ? block.title.trim() : '';
+    if (title === '') {
+      throw new FeedError('home_block_invalid', 409);
+    }
+
+    const rows = [...(listingsByBlockId.get(block.id) ?? [])].sort(
+      (a, b) => a.sort_order - b.sort_order,
+    );
+    const listingCodes: string[] = [];
+    for (const row of rows) {
+      const referenceCode = referenceByListingId.get(row.listing_id);
+      if (referenceCode) {
+        listingCodes.push(referenceCode);
+      }
+    }
+
+    if (listingCodes.length === 0) {
+      continue;
+    }
+
+    blocks.push({
+      kind: 'section',
+      title,
+      subtitle: block.subtitle,
+      listings: listingCodes,
+    });
+  }
+
+  return { blocks };
+}
+
+async function bannerFrom(
+  block: FeedHomeBlockRow,
+  signImage: (path: string) => Promise<string>,
+): Promise<FeedHomeBlock> {
+  const brand = typeof block.brand === 'string' ? block.brand.trim() : '';
+  const headline = typeof block.headline === 'string' ? block.headline.trim() : '';
+  if (brand === '' || headline === '') {
+    throw new FeedError('home_block_invalid', 409);
+  }
+
+  const url = httpsUrl(block.affiliate_url);
+
+  if (typeof block.image_path !== 'string' || block.image_path.trim() === '') {
+    throw new FeedError('home_image_missing', 409);
+  }
+
+  let imageUrl: string;
+  try {
+    imageUrl = await signImage(block.image_path);
+  } catch {
+    throw new FeedError('image_sign_failed', 500);
+  }
+
+  return {
+    kind: 'banner',
+    brand,
+    headline,
+    description: block.description,
+    url,
+    image_url: imageUrl,
+    image_alt: block.image_alt,
+  };
+}
+
+function compareBlockOrder(a: FeedHomeBlockRow, b: FeedHomeBlockRow): number {
+  const bySortOrder = a.sort_order - b.sort_order;
+  if (bySortOrder !== 0) {
+    return bySortOrder;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function httpsUrl(raw: string | null): string {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    throw new FeedError('home_url_invalid', 409);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new FeedError('home_url_invalid', 409);
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new FeedError('home_url_invalid', 409);
+  }
+
+  return raw;
 }
 
 function assertPublishedListing(
