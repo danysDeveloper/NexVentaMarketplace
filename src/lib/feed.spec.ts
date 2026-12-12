@@ -466,7 +466,7 @@ describe('parseFeed home', () => {
     const listings = Array.from({ length: 9 }, (_, index) => `NV-000${index + 1}`);
     const raw = feedWithHome([makeSection({ listings })]);
 
-    expect(() => parseFeed(raw)).toThrow(/listings/i);
+    expect(() => parseFeed(raw)).toThrow(/no puede tener más de 8 referencias/i);
   });
 
   it('rechaza más de cuarenta bloques', () => {
