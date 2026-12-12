@@ -1,0 +1,35 @@
+---
+import { formatUsd } from '../lib/copy.ts';
+import type { DemoProduct } from '../prototipo/data';
+
+interface Props {
+  product: DemoProduct;
+  eager?: boolean;
+}
+
+const { product, eager = false } = Astro.props;
+const href = product.href ?? `/prototipo/${product.categorySlug}`;
+---
+
+<article class="product-card proto-product-card">
+  <a class="product-card__link" href={href}>
+    <div class="product-card__media">
+      <img
+        src={product.image}
+        alt={product.imageAlt}
+        width="800"
+        height="1000"
+        loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : undefined}
+        decoding="async"
+      />
+    </div>
+    <div class="product-card__body">
+      <p class="product-card__category">{product.categoryName}</p>
+      <h3>{product.title}</h3>
+      <p class="product-card__price">{formatUsd(product.priceUsd)}</p>
+      <p class="product-card__code">Código {product.referenceCode}</p>
+      <span class="product-card__cta">Ver detalles</span>
+    </div>
+  </a>
+</article>

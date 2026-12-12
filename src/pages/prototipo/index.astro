@@ -1,0 +1,194 @@
+---
+import PrototypeAffiliateBanner from '../../components/PrototypeAffiliateBanner.astro';
+import PrototypeProductCard from '../../components/PrototypeProductCard.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { formatUsd } from '../../lib/copy.ts';
+import {
+  demoBanners,
+  demoCategories,
+  demoSections,
+  productById,
+  productsByCategory,
+  productsForSection,
+} from '../../prototipo/data';
+import '../../styles/prototipo.css';
+
+const heroPicks = ['nevera-mabe', 'audifonos', 'set-de-ollas', 'secador-de-cabello'].map(productById);
+
+const categoryDescriptions: Record<string, string> = {
+  electrodomesticos: 'Neveras, cafeteras y pequeños electrodomésticos para el día a día.',
+  hogar: 'Cocina, descanso y detalles que hacen la casa más cómoda.',
+  tecnologia: 'Audio, accesorios y gadgets para acompañarte.',
+  belleza: 'Cuidado personal y rutinas que se sienten bien.',
+  mascotas: 'Descanso, comida y juego para consentir a tu mascota.',
+};
+
+function countLabel(count: number): string {
+  return `${count} ${count === 1 ? 'producto' : 'productos'}`;
+}
+---
+
+<BaseLayout
+  title="Portada marketplace · Prototipo"
+  description="Prototipo visual de la nueva portada de NexVenta: secciones curadas, banners de tiendas aliadas y navegación por categorías."
+  noindex
+>
+  <section class="proto-hero" aria-labelledby="proto-hero-title">
+    <div class="wrap proto-hero__inner">
+      <div class="proto-hero__copy">
+        <p class="proto-eyebrow">Prototipo · datos de ejemplo</p>
+        <h1 id="proto-hero-title">Todo lo que buscas para tu casa y tu día.</h1>
+        <p class="proto-hero__lede">
+          Productos seleccionados por NexVenta, precios claros en USD y compra coordinada por
+          WhatsApp. También encontrarás tiendas aliadas con beneficios especiales.
+        </p>
+
+        <form class="proto-search" action="/prototipo/todos" method="get" role="search">
+          <label class="visually-hidden" for="proto-search-q">Buscar productos</label>
+          <input
+            id="proto-search-q"
+            type="search"
+            name="q"
+            placeholder="Busca productos"
+            autocomplete="off"
+          />
+          <button class="proto-search__button" type="submit">Buscar</button>
+        </form>
+
+        <ul class="proto-hero__perks">
+          <li>Precios en USD</li>
+          <li>Compra por WhatsApp</li>
+          <li>Tiendas aliadas con enlace directo</li>
+        </ul>
+      </div>
+
+      <div class="proto-hero__mosaic" aria-hidden="true">
+        {
+          heroPicks.map((product) => (
+            <div class="proto-hero__tile">
+              <img
+                src={product.image}
+                alt=""
+                width="800"
+                height="800"
+                loading="eager"
+                decoding="async"
+              />
+              <div class="proto-hero__tile-caption">
+                <strong>{product.title}</strong>
+                <span>{formatUsd(product.priceUsd)}</span>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <nav class="proto-catbar" aria-label="Categorías del catálogo">
+    <div class="wrap proto-catbar__inner">
+      <a href="/prototipo/todos">Todos</a>
+      {demoCategories.map((category) => <a href={`/prototipo/${category.slug}`}>{category.name}</a>)}
+    </div>
+  </nav>
+
+  <div class="wrap proto-main">
+    <div class="proto-editorial">
+      {
+        demoSections.map((section, index) => {
+          const products = productsForSection(section);
+          const banner = demoBanners[index % demoBanners.length];
+          const position =
+            index === 0 ? 'start' : index === demoSections.length - 1 ? 'end' : 'middle';
+
+          return (
+            <Fragment>
+              <section class="proto-rail-section" aria-labelledby={`proto-section-${index}`}>
+                <div class="proto-rail-head">
+                  <div>
+                    <h2 id={`proto-section-${index}`}>{section.title}</h2>
+                    <p>{section.subtitle}</p>
+                  </div>
+                  <a
+                    class="proto-rail-link"
+                    href="/prototipo/todos"
+                    aria-label="Ver catálogo completo"
+                  >
+                    Ver catálogo <span aria-hidden="true">→</span>
+                  </a>
+                </div>
+                <ul class="proto-rail" aria-label={`${section.title}: productos`}>
+                  {products.map((product, productIndex) => (
+                    <li>
+                      <PrototypeProductCard
+                        product={product}
+                        eager={index === 0 && productIndex === 0}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <PrototypeAffiliateBanner banner={banner} position={position} />
+            </Fragment>
+          );
+        })
+      }
+    </div>
+
+    <div class="proto-cats">
+      <p class="proto-divider">Explora por categoría</p>
+
+      {
+        demoCategories.map((category) => {
+          const products = productsByCategory(category.slug);
+
+          return (
+            <section class="proto-rail-section" aria-labelledby={`proto-category-${category.slug}`}>
+              <div class="proto-rail-head">
+                <div>
+                  <h2 id={`proto-category-${category.slug}`}>{category.name}</h2>
+                  <p>
+                    {categoryDescriptions[category.slug] ??
+                      `Una selección de productos de ${category.name.toLowerCase()}.`}
+                  </p>
+                  <p class="proto-rail-count">{countLabel(products.length)}</p>
+                </div>
+                <a
+                  class="proto-rail-link"
+                  href={`/prototipo/${category.slug}`}
+                  aria-label={`Ver todos los productos de ${category.name}`}
+                >
+                  Ver todos <span aria-hidden="true">→</span>
+                </a>
+              </div>
+              <ul class="proto-rail" aria-label={`${category.name}: productos`}>
+                {products.map((product) => (
+                  <li>
+                    <PrototypeProductCard product={product} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
+      }
+    </div>
+
+    <section class="proto-cta" aria-labelledby="proto-cta-title">
+      <div>
+        <h2 id="proto-cta-title">Así se verá la portada con tu catálogo real.</h2>
+        <p>
+          Estas secciones y banners se administrarán desde el backoffice. Por ahora son datos de
+          ejemplo para validar el diseño y la navegación.
+        </p>
+      </div>
+      <div class="proto-cta__actions">
+        <a class="button proto-button--primary" href="/prototipo/todos">
+          Ver catálogo completo
+        </a>
+        <a class="button proto-button--ghost" href="/">Volver a la home actual</a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
