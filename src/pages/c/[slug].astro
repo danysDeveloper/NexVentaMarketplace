@@ -2,6 +2,8 @@
 import type { GetStaticPaths } from 'astro';
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import CatalogFilters from '../../components/CatalogFilters.astro';
+import CategoryChips from '../../components/CategoryChips.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import { categories, feed, listingsByCategory, productCountLabel } from '../../lib/site';
@@ -39,13 +41,22 @@ const countText = productCountLabel(products.length);
   </header>
 
   <div class="wrap page-body">
+    <CategoryChips activeSlug={category.slug} />
+
     {
       products.length > 0 ? (
         <>
+          <CatalogFilters total={products.length} />
           <h2 class="visually-hidden">Productos en {category.name}</h2>
-          <ul class="product-grid">
+          <ul class="product-grid" data-catalog-grid>
             {products.map((listing, index) => (
-              <li>
+              <li
+                data-catalog-item
+                data-catalog-id={listing.reference_code}
+                data-title={listing.title}
+                data-code={listing.reference_code}
+                data-price={listing.price_usd}
+              >
                 <ProductCard listing={listing} eager={index === 0} />
               </li>
             ))}
@@ -63,3 +74,7 @@ const countText = productCountLabel(products.length);
     }
   </div>
 </BaseLayout>
+
+<script>
+  import '../../scripts/catalog-filters.ts';
+</script>

@@ -1,0 +1,29 @@
+---
+import { categories } from '../lib/site';
+
+interface Props {
+  activeSlug?: string;
+}
+
+const { activeSlug } = Astro.props;
+---
+
+<nav class="catalog-chips" aria-label="Categorías">
+  <ul>
+    <li>
+      <a href="/productos" aria-current={activeSlug ? undefined : 'page'}>Todos</a>
+    </li>
+    {
+      categories.map((category) => (
+        <li>
+          <a
+            href={`/c/${category.slug}`}
+            aria-current={category.slug === activeSlug ? 'page' : undefined}
+          >
+            {category.name}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>

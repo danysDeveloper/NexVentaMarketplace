@@ -1,5 +1,6 @@
 ---
-import { feed } from '../lib/site';
+import { categories, feed } from '../lib/site';
+import '../styles/catalog.css';
 
 const pathname =
   Astro.url.pathname
@@ -10,6 +11,8 @@ const isHome = pathname === '/';
 const isProducts =
   pathname === '/productos' || pathname.startsWith('/c/') || pathname.startsWith('/p/');
 const isSearch = pathname === '/buscar';
+const isCatalogIndex = pathname === '/productos';
+const activeCategory = pathname.startsWith('/c/') ? pathname.slice('/c/'.length) : null;
 ---
 
 <header class="site-header">
@@ -40,4 +43,26 @@ const isSearch = pathname === '/buscar';
       </ul>
     </nav>
   </div>
+
+  <nav class="category-bar" aria-label="Categorías del catálogo">
+    <div class="category-bar__inner wrap">
+      <ul>
+        <li>
+          <a href="/productos" aria-current={isCatalogIndex ? 'page' : undefined}>Todos</a>
+        </li>
+        {
+          categories.map((category) => (
+            <li>
+              <a
+                href={`/c/${category.slug}`}
+                aria-current={activeCategory === category.slug ? 'page' : undefined}
+              >
+                {category.name}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </nav>
 </header>

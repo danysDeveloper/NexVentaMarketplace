@@ -1,5 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import CatalogFilters from '../components/CatalogFilters.astro';
+import CategoryChips from '../components/CategoryChips.astro';
 import EmptyState from '../components/EmptyState.astro';
 import ProductCard from '../components/ProductCard.astro';
 import { feed, listings, productCountLabel } from '../lib/site';
@@ -22,13 +24,22 @@ const lede =
   </header>
 
   <div class="wrap page-body">
+    <CategoryChips />
+
     {
       total > 0 ? (
         <>
+          <CatalogFilters total={total} />
           <h2 class="visually-hidden">Productos</h2>
-          <ul class="product-grid">
+          <ul class="product-grid" data-catalog-grid>
             {listings.map((listing, index) => (
-              <li>
+              <li
+                data-catalog-item
+                data-catalog-id={listing.reference_code}
+                data-title={listing.title}
+                data-code={listing.reference_code}
+                data-price={listing.price_usd}
+              >
                 <ProductCard listing={listing} eager={index === 0} />
               </li>
             ))}
@@ -46,3 +57,7 @@ const lede =
     }
   </div>
 </BaseLayout>
+
+<script>
+  import '../scripts/catalog-filters.ts';
+</script>
