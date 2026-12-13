@@ -1,0 +1,33 @@
+---
+import ProductCard from './ProductCard.astro';
+import type { ResolvedHomeSection } from '../lib/home';
+
+interface Props {
+  section: ResolvedHomeSection;
+  sectionId: string;
+  eager?: boolean;
+}
+
+const { section, sectionId, eager = false } = Astro.props;
+---
+
+<section class="home-rail-section" aria-labelledby={sectionId}>
+  <div class="home-rail-head">
+    <div>
+      <h2 id={sectionId}>{section.title}</h2>
+      {section.subtitle && <p>{section.subtitle}</p>}
+    </div>
+    <a class="home-rail-link" href="/productos" aria-label="Ver catálogo completo">
+      Ver catálogo <span aria-hidden="true">→</span>
+    </a>
+  </div>
+  <ul class="home-rail" aria-label={`${section.title}: productos`}>
+    {
+      section.listings.map((listing, index) => (
+        <li>
+          <ProductCard listing={listing} eager={eager && index === 0} />
+        </li>
+      ))
+    }
+  </ul>
+</section>

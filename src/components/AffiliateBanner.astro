@@ -1,0 +1,57 @@
+---
+import type { ResolvedHomeBanner } from '../lib/home';
+
+interface Props {
+  banner: ResolvedHomeBanner;
+  position?: 'start' | 'middle' | 'end';
+}
+
+const { banner, position = 'middle' } = Astro.props;
+const { image } = banner;
+---
+
+<aside
+  class:list={['home-ad', `home-ad--${position}`]}
+  aria-label={`Publicidad de ${banner.brand}`}
+>
+  <div class="home-ad__copy">
+    <p class="home-ad__label">Publicidad · Tienda aliada</p>
+    <p class="home-ad__brand">{banner.brand}</p>
+    <h3 class="home-ad__headline">{banner.headline}</h3>
+    {banner.description && <p class="home-ad__description">{banner.description}</p>}
+    <div class="home-ad__actions">
+      <a
+        class="button home-ad__cta"
+        href={banner.url}
+        target="_blank"
+        rel="sponsored noopener noreferrer"
+      >
+        Ir a la tienda
+        <span aria-hidden="true">↗</span>
+        <span class="visually-hidden">(se abre en otra pestaña)</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="home-ad__visual">
+    <img
+      class="home-ad__image"
+      src={image.local_path}
+      alt={image.alt}
+      width={image.width}
+      height={image.height}
+      loading="lazy"
+      decoding="async"
+    />
+    <img
+      class="home-ad__qr"
+      src={banner.qr_path}
+      alt={`Código QR de ${banner.brand}`}
+      width="132"
+      height="132"
+      loading="lazy"
+      decoding="async"
+    />
+    <p class="home-ad__scan">Escanea el QR o pulsa el enlace</p>
+  </div>
+</aside>

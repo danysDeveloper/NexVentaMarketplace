@@ -1,0 +1,45 @@
+---
+import ProductCard from './ProductCard.astro';
+import { categoryListings, productCountLabel } from '../lib/site';
+import type { FeedCategory } from '../lib/types.ts';
+
+interface Props {
+  category: FeedCategory;
+}
+
+const { category } = Astro.props;
+const products = categoryListings(category.slug, 8);
+const headingId = `home-category-${category.slug}`;
+---
+
+<section class="home-rail-section home-category" aria-labelledby={headingId}>
+  <div class="home-rail-head">
+    <div>
+      <h2 id={headingId}>{category.name}</h2>
+      <p class="home-rail-count">{productCountLabel(category.count)}</p>
+    </div>
+    <a
+      class="home-rail-link"
+      href={`/c/${category.slug}`}
+      aria-label={`Ver todos los productos de ${category.name}`}
+    >
+      Ver todos <span aria-hidden="true">→</span>
+    </a>
+  </div>
+
+  {
+    products.length > 0 ? (
+      <ul class="home-rail" aria-label={`${category.name}: productos`}>
+        {products.map((listing) => (
+          <li>
+            <ProductCard listing={listing} />
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="home-category__empty">
+        Aún no hay productos en esta categoría. <a href={`/c/${category.slug}`}>Ver todos</a>
+      </p>
+    )
+  }
+</section>
