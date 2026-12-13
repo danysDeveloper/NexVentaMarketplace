@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rmdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -6,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { publicPath } from '../src/lib/copy.ts';
 import { assertNoPrivateKeys, parseFeed } from '../src/lib/feed.ts';
 import { downloadImage } from '../src/lib/media.ts';
+import { bannerQrSvg } from '../src/lib/qr.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicMedia = path.join(root, 'public', 'media');
@@ -60,6 +62,15 @@ function listingDirectory(referenceCode) {
 
 function localImagePath(referenceCode, index, downloaded) {
   return `/media/${listingDirectory(referenceCode)}/${index}-${downloaded.hash}.${downloaded.extension}`;
+}
+
+function bannerImagePath(downloaded) {
+  return `/media/banners/${downloaded.hash}.${downloaded.extension}`;
+}
+
+function bannerQrPath(url) {
+  const hash = createHash('sha1').update(url).digest('hex').slice(0, 8);
+  return `/media/banners/qr-${hash}.svg`;
 }
 
 function imageFile(relativePath) {
@@ -161,12 +172,56 @@ async function main() {
     });
   }
 
+  const homeBlocks = [];
+  let bannerCount = 0;
+
+  for (const block of feed.home.blocks) {
+    if (block.kind === 'section') {
+      homeBlocks.push({
+        kind: 'section',
+        title: block.title,
+        subtitle: block.subtitle,
+        listings: [...block.listings],
+      });
+      continue;
+    }
+
+    const downloaded = await downloadImage(block.image_url);
+    const relativePath = bannerImagePath(downloaded);
+    const absolutePath = imageFile(relativePath);
+    pendingWrites.push({ absolutePath, bytes: downloaded.bytes });
+    keep.add(absolutePath);
+
+    const qrPath = bannerQrPath(block.url);
+    const qrAbsolutePath = imageFile(qrPath);
+    const qrSvg = await bannerQrSvg(block.url);
+    pendingWrites.push({ absolutePath: qrAbsolutePath, bytes: new TextEncoder().encode(qrSvg) });
+    keep.add(qrAbsolutePath);
+
+    homeBlocks.push({
+      kind: 'banner',
+      brand: block.brand,
+      headline: block.headline,
+      description: block.description,
+      url: block.url,
+      image: {
+        local_path: relativePath,
+        alt: block.image_alt,
+        width: downloaded.width,
+        height: downloaded.height,
+      },
+      qr_path: qrPath,
+    });
+    bannerCount += 1;
+  }
+
   const siteFeed = {
     generated_at: feed.generated_at,
     whatsapp: feed.whatsapp,
     site: feed.site,
     categories: feed.categories,
     listings,
+    home: { blocks: homeBlocks },
   };
 
   const searchIndex = listings.map((listing) => {
@@ -202,7 +257,7 @@ async function main() {
 
   const imageCount = listings.reduce((total, listing) => total + listing.images.length, 0);
   console.log(
-    `Feed listo: ${listings.length} publicaciones, ${feed.categories.length} categorías, ${imageCount} imágenes.`,
+    `Feed listo: ${listings.length} publicaciones, ${feed.categories.length} categorías, ${imageCount} imágenes de producto y ${bannerCount} banners.`,
   );
 }
 
