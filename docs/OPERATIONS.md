@@ -152,7 +152,7 @@ npx supabase db lint --linked
 
 La migración base es `supabase/migrations/0001_marketplace.sql` y es idempotente. Crea las cuatro tablas `marketplace_*`, los triggers, las RPCs, las políticas RLS y el bucket privado. El `down` (`0001_marketplace.down.sql`) es destructivo y solo se ejecuta con autorización explícita.
 
-La migración de la portada editorial es `supabase/migrations/0002_marketplace_home.sql`, también aditiva e idempotente. Crea `marketplace_home_blocks` y `marketplace_home_block_listings`, el trigger que limita a 40 bloques activos, las RPCs `save_marketplace_home_section` y `reorder_marketplace_home_blocks`, RLS owner-only y las políticas del prefijo `home-banners/` en el bucket. Su rollback (`0002_marketplace_home.down.sql`) elimina tablas y RPCs, pero **no** borra las imágenes de banner: quedan huérfanas en Storage y su limpieza requiere autorización explícita. Orden obligatorio de despliegue: migración → función `marketplace-feed` → storefront → backoffice. Desplegar la función antes de la migración hace que el feed devuelva 500.
+La migración de la portada editorial es `supabase/migrations/0002_marketplace_home.sql`, también aditiva e idempotente. Crea `marketplace_home_blocks` y `marketplace_home_block_listings`, el trigger que limita a 40 bloques activos, las RPCs `save_marketplace_home_section` y `reorder_marketplace_home_blocks`, y RLS owner-only en las tablas nuevas. No crea políticas de Storage: los banners usan la política owner-only de `0001` sobre el bucket privado, que exige que el primer segmento de la ruta sea el uid; el prefijo `home-banners/` se valida en la columna `image_path`, no en Storage. Su rollback (`0002_marketplace_home.down.sql`) elimina tablas y RPCs, pero **no** borra las imágenes de banner: quedan huérfanas en Storage y su limpieza requiere autorización explícita. Orden obligatorio de despliegue: migración → función `marketplace-feed` → storefront → backoffice. Desplegar la función antes de la migración hace que el feed devuelva 500.
 
 Nota de este host: el CLI de Supabase se quedó colgado al vincular/desplegar. La migración y las funciones se aplicaron por la Management API. Si el CLI falla, usa `psql` con la cadena del proyecto o la Management API (`POST https://api.supabase.com/v1/projects/{ref}/database/query`) con el token de `.secrets/deploy.env`, sin imprimir la contraseña.
 
@@ -400,8 +400,8 @@ Si un producto seleccionado deja de estar publicado, se muestra con la marca **N
 
 `home` es opcional; si falta, el parser devuelve `{ "blocks": [] }`.
 
-- **Sección:** `{ "kind": "section", "title", "subtitle", "listings": ["NV-0001", "NV-0003"] }`. `listings` contiene de 1 a 8 códigos de referencia de productos publicados.
-- **Banner:** `{ "kind": "banner", "brand", "headline", "description", "url", "image_url", "image_alt" }`. `url` e `image_url` deben ser https; el fixture admite además data URL para la imagen.
+- **Sección:** `{ "kind": "section", "title", "subtitle", "listings": ["NV-0001", "NV-0003"] }`. `listings` contiene de 0 a 8 códigos de referencia; el feed público omite las secciones que quedan sin productos publicados.
+- **Banner:** `{ "kind": "banner", "brand", "headline", "description", "url", "image_url", "image_alt" }`. `url` e `image_url` deben ser https en el feed público; el parser acepta además data URL para la imagen (el fixture las usa).
 - El feed omite bloques inactivos y secciones sin productos publicados. La comisión no forma parte del contrato.
 - `prepare-feed` transforma cada banner en `image.local_path`, `image.width`, `image.height`, `image.alt` y `qr_path`, y publica esas rutas locales en `dist`.
 
@@ -456,7 +456,7 @@ Antes de borrar:
 
 No borres el bucket ni ejecutes el `down` de la migración para limpiar imágenes.
 
-Las imágenes de banner viven bajo `<user_id>/home-banners/` y no tienen fila en `marketplace_images`, así que la consulta anterior no las detecta. Solo quedan huérfanas si se ejecuta el `down` de `0002` o se elimina una fila por SQL; no hay borrado de banners en la interfaz. Para listarlas (solo lectura):
+Las imágenes de banner viven bajo `<user_id>/home-banners/` y no tienen fila en `marketplace_images`, así que la consulta anterior no las detecta. Pueden quedar huérfanas al ejecutar el `down` de `0002`, al borrar filas por SQL o si falla la limpieza best-effort de la imagen anterior o de la recién subida tras un error de escritura; no hay borrado de banners en la interfaz. Para listarlas (solo lectura):
 
 ```sql
 select o.name
