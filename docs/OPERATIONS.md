@@ -152,6 +152,8 @@ npx supabase db lint --linked
 
 La migración base es `supabase/migrations/0001_marketplace.sql` y es idempotente. Crea las cuatro tablas `marketplace_*`, los triggers, las RPCs, las políticas RLS y el bucket privado. El `down` (`0001_marketplace.down.sql`) es destructivo y solo se ejecuta con autorización explícita.
 
+La migración de la portada editorial es `supabase/migrations/0002_marketplace_home.sql`, también aditiva e idempotente. Crea `marketplace_home_blocks` y `marketplace_home_block_listings`, el trigger que limita a 40 bloques activos, las RPCs `save_marketplace_home_section` y `reorder_marketplace_home_blocks`, RLS owner-only y las políticas del prefijo `home-banners/` en el bucket. Su rollback (`0002_marketplace_home.down.sql`) elimina tablas y RPCs, pero **no** borra las imágenes de banner: quedan huérfanas en Storage y su limpieza requiere autorización explícita. Orden obligatorio de despliegue: migración → función `marketplace-feed` → storefront → backoffice. Desplegar la función antes de la migración hace que el feed devuelva 500.
+
 Nota de este host: el CLI de Supabase se quedó colgado al vincular/desplegar. La migración y las funciones se aplicaron por la Management API. Si el CLI falla, usa `psql` con la cadena del proyecto o la Management API (`POST https://api.supabase.com/v1/projects/{ref}/database/query`) con el token de `.secrets/deploy.env`, sin imprimir la contraseña.
 
 ### Test de RLS
@@ -170,6 +172,14 @@ Invoke-RestMethod -Method Post `
 ```
 
 Resultado esperado: `marketplace RLS OK`. La suite termina con `rollback`, así que no deja datos de prueba.
+
+La prueba de la portada se ejecuta igual, cambiando el archivo:
+
+```powershell
+$sql = Get-Content 'supabase/tests/marketplace_home_rls.sql' -Raw
+```
+
+Resultado esperado: `marketplace home RLS OK`. Cubre RLS owner-only, el máximo de 8 productos, el orden completo, el límite de 40 bloques activos y la reactivación del bloque 41. También termina con `rollback`.
 
 Comprobaciones de esquema útiles:
 
@@ -336,7 +346,7 @@ La build de producción usa `optimization.styles.inlineCritical = false` en `ang
 
 - **Funciones:** vuelve a desplegar la versión anterior desde el dashboard o el CLI, o revierte el commit y redespliega.
 - **Secretos:** se pueden volver a fijar con `supabase secrets set`; un secreto nuevo reinicia la función.
-- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. Es irreversible y **solo se ejecuta con autorización explícita**, después de exportar los datos necesarios.
+- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. Ambos son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques.
 - **Proyecto:** es nuevo y aislado; eliminarlo requiere autorización explícita y no afecta al sistema privado.
 
 ### Datos
@@ -354,6 +364,46 @@ El backoffice no borra publicaciones de forma dura. Para cualquier borrado manua
 5. Espera a que Workers Builds termine. El storefront cambia cuando el build publica los nuevos assets.
 
 Solo se publican las filas con `status = 'published'`; borradores y despublicados no aparecen en el storefront.
+
+### Portada editorial
+
+La portada combina bloques manuales (secciones y banners) en un único orden global, seguidos de los cintillos automáticos por categoría. Los cintillos muestran hasta 8 productos y un enlace «Ver todos»; no se configuran a mano.
+
+#### Crear y llenar una sección
+
+1. Entra en **Portada → Nueva sección**.
+2. Escribe un título (1–80 caracteres) y un subtítulo opcional (≤200).
+3. Añade hasta 8 productos publicados. El selector busca por título o código de referencia y no permite repetir un producto.
+4. Ordena con **Subir**/**Bajar** y quita con **Quitar**.
+5. Deja **Sección activa** marcada y pulsa **Guardar sección**. Vuelve al gestor y el shell muestra **Cambios sin publicar**.
+6. Una sección sin productos se guarda, pero el build la omite y no aparece en la portada.
+
+Si un producto seleccionado deja de estar publicado, se muestra con la marca **No publicado**. Puedes quitarlo, pero no volver a añadirlo hasta publicarlo.
+
+#### Crear un banner de afiliado
+
+1. Entra en **Portada → Nuevo banner**.
+2. Completa marca (1–60), titular (1–120), descripción opcional (≤240), URL de afiliado `https://` (≤2048) y texto alternativo de la imagen (≤200).
+3. Sube una imagen JPG, PNG o WebP de hasta 8 MB. El backoffice no recorta ni redimensiona; usa una imagen horizontal (16:9 funciona bien).
+4. La comisión estimada en USD es privada: solo se ve en el backoffice y no viaja al feed público.
+5. Deja **Banner activo** marcado y pulsa **Guardar banner**.
+6. El build descarga la imagen, genera un QR real de la URL y publica ambos como assets locales. La etiqueta **Publicidad**, `target="_blank"` y `rel="sponsored noopener noreferrer"` son fijas.
+
+#### Orden, límite y estados
+
+- **Subir**/**Bajar** cambia el orden global. Los cintillos por categoría van siempre después de los bloques manuales.
+- Máximo **8 productos por sección** y **40 bloques activos**. Desactivar libera cupo; los inactivos se conservan, no se publican y no consumen el límite. La interfaz no borra bloques.
+- La vista previa del gestor muestra solo los bloques activos, en orden, y nunca la comisión. Los cintillos se indican como automáticos.
+- Con 40 bloques activos, **Nueva sección** y **Nuevo banner** quedan deshabilitados. Al desactivar uno, vuelven a habilitarse.
+
+#### Contrato `home` del feed
+
+`home` es opcional; si falta, el parser devuelve `{ "blocks": [] }`.
+
+- **Sección:** `{ "kind": "section", "title", "subtitle", "listings": ["NV-0001", "NV-0003"] }`. `listings` contiene de 1 a 8 códigos de referencia de productos publicados.
+- **Banner:** `{ "kind": "banner", "brand", "headline", "description", "url", "image_url", "image_alt" }`. `url` e `image_url` deben ser https; el fixture admite además data URL para la imagen.
+- El feed omite bloques inactivos y secciones sin productos publicados. La comisión no forma parte del contrato.
+- `prepare-feed` transforma cada banner en `image.local_path`, `image.width`, `image.height`, `image.alt` y `qr_path`, y publica esas rutas locales en `dist`.
 
 ### Si el rebuild falla
 
@@ -374,10 +424,10 @@ Códigos de `marketplace-rebuild`:
 ```powershell
 Invoke-RestMethod -Uri "$env:SUPABASE_URL/functions/v1/marketplace-feed" `
   -Headers @{ 'x-marketplace-build-key' = $env:MARKETPLACE_BUILD_KEY } |
-  Select-Object whatsapp, site, listings, categories
+  Select-Object whatsapp, site, listings, categories, home
 ```
 
-Comprueba que `listings` solo contiene publicadas, que `whatsapp` es el número real y que `site` tiene los textos configurados. No imprimas la clave ni la incluyas en capturas.
+Comprueba que `listings` solo contiene publicadas, que `whatsapp` es el número real, que `site` tiene los textos configurados y que `home.blocks` solo trae bloques activos, con secciones resueltas a códigos publicados y banners sin `commission`. No imprimas la clave ni la incluyas en capturas.
 
 ### Limpiar imágenes huérfanas
 
@@ -405,6 +455,18 @@ Antes de borrar:
 4. Verifica de nuevo la lista y que el bucket sigue privado.
 
 No borres el bucket ni ejecutes el `down` de la migración para limpiar imágenes.
+
+Las imágenes de banner viven bajo `<user_id>/home-banners/` y no tienen fila en `marketplace_images`, así que la consulta anterior no las detecta. Solo quedan huérfanas si se ejecuta el `down` de `0002` o se elimina una fila por SQL; no hay borrado de banners en la interfaz. Para listarlas (solo lectura):
+
+```sql
+select o.name
+from storage.objects o
+where o.bucket_id = 'marketplace-images'
+  and o.name like '%/home-banners/%'
+order by o.name;
+```
+
+Confirma que ningún banner activo las usa antes de borrar y pide autorización con los objetos exactos.
 
 ### Comprobar que el build no filtra secretos
 
