@@ -447,28 +447,31 @@ end;
 $$;
 
 -- -------------------------------------------------------------
--- 11. Caso 10: límite de 40 bloques por usuario
+-- 11. Caso 10: límite de 40 bloques activos por usuario
 -- -------------------------------------------------------------
 do $$
 declare
-  v_count integer;
+  v_active integer;
+  v_total integer;
   v_sort integer;
   v_missing integer;
+  v_inactive uuid;
   i integer;
 begin
   select count(*)
-    into v_count
+    into v_active
   from public.marketplace_home_blocks
-  where user_id = '00000000-0000-4000-8000-00000000000a';
+  where user_id = '00000000-0000-4000-8000-00000000000a'
+    and is_active;
 
   select coalesce(max(sort_order), -1) + 1
     into v_sort
   from public.marketplace_home_blocks
   where user_id = '00000000-0000-4000-8000-00000000000a';
 
-  v_missing := 40 - v_count;
+  v_missing := 40 - v_active;
   if v_missing < 1 then
-    raise exception 'FALLO: A ya tiene % bloques antes del límite', v_count;
+    raise exception 'FALLO: A ya tiene % bloques activos antes del límite', v_active;
   end if;
 
   -- Se inserta fila por fila para que el trigger cuente cada inserción.
@@ -486,12 +489,13 @@ begin
   end loop;
 
   select count(*)
-    into v_count
+    into v_active
   from public.marketplace_home_blocks
-  where user_id = '00000000-0000-4000-8000-00000000000a';
+  where user_id = '00000000-0000-4000-8000-00000000000a'
+    and is_active;
 
-  if v_count <> 40 then
-    raise exception 'FALLO: A tiene % bloques (esperaba 40)', v_count;
+  if v_active <> 40 then
+    raise exception 'FALLO: A tiene % bloques activos (esperaba 40)', v_active;
   end if;
 
   begin
@@ -502,13 +506,69 @@ begin
       '00000000-0000-4000-8000-00000000000a',
       'section',
       v_sort,
-      'Sección 41'
+      'Sección activa 41'
     );
-    raise exception 'FALLO: se insertó un bloque 41';
+    raise exception 'FALLO: se insertó un bloque activo 41';
   exception
     when invalid_parameter_value then
-      raise notice 'OK: límite de 40 bloques por usuario';
+      raise notice 'OK: límite de 40 bloques activos por usuario';
   end;
+
+  insert into public.marketplace_home_blocks (
+    user_id, kind, sort_order, title, is_active
+  )
+  values (
+    '00000000-0000-4000-8000-00000000000a',
+    'section',
+    v_sort,
+    'Sección archivada',
+    false
+  )
+  returning id into v_inactive;
+
+  select count(*)
+    into v_total
+  from public.marketplace_home_blocks
+  where user_id = '00000000-0000-4000-8000-00000000000a';
+
+  if v_total <> 41 then
+    raise exception 'FALLO: el bloque inactivo no se guardó (total %)', v_total;
+  end if;
+
+  begin
+    update public.marketplace_home_blocks
+      set is_active = true
+    where id = v_inactive;
+    raise exception 'FALLO: activó un bloque 41';
+  exception
+    when invalid_parameter_value then
+      raise notice 'OK: rechaza activar un bloque 41';
+  end;
+
+  update public.marketplace_home_blocks
+    set is_active = false
+  where id = '40000000-0000-4000-8000-0000000000a1';
+
+  update public.marketplace_home_blocks
+    set is_active = true
+  where id = v_inactive;
+
+  select count(*)
+    into v_active
+  from public.marketplace_home_blocks
+  where user_id = '00000000-0000-4000-8000-00000000000a'
+    and is_active;
+
+  select count(*)
+    into v_total
+  from public.marketplace_home_blocks
+  where user_id = '00000000-0000-4000-8000-00000000000a';
+
+  if v_active <> 40 or v_total <> 41 then
+    raise exception 'FALLO: tras desactivar y activar hay % activos y % totales', v_active, v_total;
+  end if;
+
+  raise notice 'OK: desactivar libera cupo y el archivo no cuenta';
 end;
 $$;
 

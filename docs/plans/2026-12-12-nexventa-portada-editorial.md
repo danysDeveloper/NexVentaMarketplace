@@ -47,7 +47,7 @@ Orden obligatorio de despliegue: **G1 → G2 → G3 → G4**. Un backoffice nuev
 - AXE sin violaciones y WCAG AA: foco visible, contraste, nombres accesibles, navegación por teclado.
 - Movimiento sutil solo con `@media (prefers-reduced-motion: no-preference)`; animar únicamente `opacity`, `translate` y `scale`.
 - Sin desbordamiento horizontal en móvil.
-- Máximo **8 productos por sección** y máximo **40 bloques en total** en la portada (activos o inactivos).
+- Máximo **8 productos por sección** y máximo **40 bloques activos** en la portada. Los bloques inactivos se conservan y no consumen cupo: desactivar uno libera espacio para crear otro.
 - La comisión de un banner es privada: no se selecciona en el feed, no se muestra en el storefront y no se registra en logs.
 - Los enlaces de afiliado usan `https://`, `target="_blank"` y `rel="sponsored noopener noreferrer"`.
 - Las imágenes de banner usan JPEG, PNG o WebP, máximo 8 MB, y viven en `marketplace-images/<user_id>/home-banners/`.
@@ -823,7 +823,7 @@ Expected: PASS.
 - [ ] **Step 1: Escribir tests**
 
 - El gestor renderiza los bloques en orden con su tipo y estado.
-- Con 40 bloques, «Nueva sección» y «Nuevo banner» quedan deshabilitados y se muestra «La portada admite hasta 40 bloques. Desactiva uno para añadir otro.»
+- Con 40 bloques activos, «Nueva sección» y «Nuevo banner» quedan deshabilitados y se muestra «La portada admite hasta 40 bloques. Desactiva uno para añadir otro.»
 - «Subir» y «Bajar» están deshabilitados en los extremos y llaman a `reorderHomeBlocks`.
 - «Activar/Desactivar» llama a `setHomeBlockActive` y anuncia el cambio.
 - Los enlaces llevan a los editores correctos.

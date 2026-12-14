@@ -120,8 +120,10 @@ create trigger marketplace_home_blocks_touch_updated_at
   before update on public.marketplace_home_blocks
   for each row execute function public.touch_updated_at();
 
--- La portada admite como máximo 40 bloques por usuario. El límite vive
--- también en la base para que un cliente no pueda romper el feed.
+-- La portada admite como máximo 40 bloques activos por usuario. Los
+-- inactivos se conservan y no consumen cupo; desactivar libera espacio.
+-- El límite vive también en la base para que un cliente no pueda romper
+-- el feed. El trigger cubre el alta y la reactivación de un bloque.
 create or replace function public.marketplace_home_blocks_max()
 returns trigger
 language plpgsql
@@ -129,12 +131,23 @@ security invoker
 set search_path = ''
 as $$
 begin
+  if not new.is_active then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    if old.is_active then
+      return new;
+    end if;
+  end if;
+
   if (
     select count(*)
     from public.marketplace_home_blocks b
     where b.user_id = new.user_id
+      and b.is_active
   ) >= 40 then
-    raise exception 'La portada admite hasta 40 bloques' using errcode = '22023';
+    raise exception 'La portada admite hasta 40 bloques activos' using errcode = '22023';
   end if;
 
   return new;
@@ -143,7 +156,7 @@ $$;
 
 drop trigger if exists marketplace_home_blocks_max on public.marketplace_home_blocks;
 create trigger marketplace_home_blocks_max
-  before insert on public.marketplace_home_blocks
+  before insert or update of is_active on public.marketplace_home_blocks
   for each row execute function public.marketplace_home_blocks_max();
 
 -- Solo las secciones admiten productos. La FK ya garantiza que el
