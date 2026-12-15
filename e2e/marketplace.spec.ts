@@ -206,6 +206,78 @@ test("barra de categorías en home, productos y categoría", async ({ page }) =>
   );
 });
 
+test("cada tarjeta ofrece WhatsApp directo sin abrir la ficha", async ({
+  page,
+}) => {
+  await page.goto("/productos");
+
+  const cards = page.locator(".product-card");
+  await expect(cards).toHaveCount(3);
+
+  for (const card of await cards.all()) {
+    const whatsapp = card.getByRole("link", { name: /WhatsApp/i });
+    await expect(whatsapp).toBeVisible();
+    await expect(whatsapp).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+    await expect(whatsapp).toHaveAttribute("target", "_blank");
+    await expect(whatsapp).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+  }
+
+  const card = cards.filter({ hasText: "Nevera Mabe" });
+  const cta = card.getByRole("link", { name: /WhatsApp/i });
+  const href = await cta.getAttribute("href");
+  expect(href).not.toBeNull();
+
+  const whatsappUrl = new URL(href!);
+  expect(whatsappUrl.origin).toBe("https://wa.me");
+  expect(whatsappUrl.pathname).toBe(`/${WHATSAPP_NUMBER}`);
+  const message = whatsappUrl.searchParams.get("text") ?? "";
+  expect(message).toContain("Nevera Mabe");
+  expect(message).toContain("código NV-0001");
+  expect(message).toContain(NEVERA_PATH);
+
+  // La tarjeta no puede anidar enlaces: el botón es hermano del enlace principal.
+  expect(
+    await cta.evaluate((element) => Boolean(element.parentElement?.closest("a"))),
+  ).toBe(false);
+
+  await page.goto("/");
+  const homeCards = page.locator(".product-card");
+  expect(await homeCards.count()).toBeGreaterThan(0);
+  for (const homeCard of await homeCards.all()) {
+    await expect(
+      homeCard.getByRole("link", { name: /WhatsApp/i }),
+    ).toBeVisible();
+  }
+});
+
+test("la barra de categorías queda fija durante el scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/productos");
+
+  const bar = page.getByRole("navigation", { name: "Categorías del catálogo" });
+  await expect(bar).toHaveCSS("position", "sticky");
+
+  await page.evaluate(() =>
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "instant",
+    }),
+  );
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+
+  await expect(bar).toBeInViewport();
+  const box = await bar.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeLessThanOrEqual(1);
+});
+
 test("filtros en productos: búsqueda, precio, orden, URL y limpieza", async ({
   page,
 }) => {

@@ -1,7 +1,7 @@
 ---
-import { categoryBySlug } from '../lib/site';
+import { categoryBySlug, feed } from '../lib/site';
 import { publicPath } from '../lib/paths';
-import { formatUsd } from '../lib/copy.ts';
+import { formatUsd, whatsappMessage, whatsappUrl } from '../lib/copy.ts';
 import type { SiteListing } from '../lib/types.ts';
 
 interface Props {
@@ -11,6 +11,19 @@ interface Props {
 
 const { listing, eager = false } = Astro.props;
 const href = publicPath(listing.slug, listing.reference_code);
+const fallbackSite = new URL('https://nexventamarketplace.danyswebdeve.workers.dev');
+const absoluteUrl = new URL(href, Astro.site ?? fallbackSite).href;
+const whatsappHref = feed.whatsapp
+  ? whatsappUrl(
+      feed.whatsapp,
+      whatsappMessage({
+        title: listing.title,
+        referenceCode: listing.reference_code,
+        url: absoluteUrl,
+        storeName: feed.site.store_name,
+      }),
+    )
+  : null;
 const image = listing.images[0];
 const imageSrc = image?.local_path ?? '/placeholder.svg';
 const imageAlt = image
@@ -45,4 +58,19 @@ const categoryName = category?.name ?? listing.category_name;
       <span class="product-card__cta">Ver detalles</span>
     </div>
   </a>
+  {
+    whatsappHref && (
+      <div class="product-card__actions">
+        <a
+          class="button button--whatsapp product-card__whatsapp"
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Preguntar por WhatsApp sobre ${listing.title}`}
+        >
+          Preguntar por WhatsApp
+        </a>
+      </div>
+    )
+  }
 </article>

@@ -8,6 +8,8 @@ html {
   overflow-x: clip;
   scroll-behavior: smooth;
   scrollbar-color: var(--line) var(--cream);
+  /* La barra de categorías queda fija: evita que tape destinos de ancla y foco. */
+  scroll-padding-top: calc(var(--category-bar-height) + var(--space-sm));
 }
 
 body {
@@ -436,6 +438,8 @@ ol {
 }
 
 .product-card {
+  display: flex;
+  flex-direction: column;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -444,8 +448,8 @@ ol {
 
 .product-card__link {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
   color: inherit;
   text-decoration: none;
 }
@@ -508,6 +512,17 @@ ol {
   color: var(--navy-deep);
   text-decoration-thickness: 2px;
   text-decoration-color: var(--terracotta);
+}
+
+.product-card__actions {
+  padding: 0 var(--space-lg) var(--space-lg);
+}
+
+.product-card__whatsapp {
+  width: 100%;
+  padding-inline: var(--space-sm);
+  white-space: normal;
+  text-wrap: balance;
 }
 
 /* Pasos */

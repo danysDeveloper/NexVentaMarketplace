@@ -4,8 +4,12 @@
 /* --------------------------------------------------- Barra de categorías */
 
 .category-bar {
-  border-top: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  border-bottom: 1px solid var(--line);
   background: var(--paper);
+  box-shadow: var(--shadow-card);
 }
 
 .category-bar__inner {

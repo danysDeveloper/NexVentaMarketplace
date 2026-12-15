@@ -43,26 +43,26 @@ const activeCategory = pathname.startsWith('/c/') ? pathname.slice('/c/'.length)
       </ul>
     </nav>
   </div>
-
-  <nav class="category-bar" aria-label="Categorías del catálogo">
-    <div class="category-bar__inner wrap">
-      <ul>
-        <li>
-          <a href="/productos" aria-current={isCatalogIndex ? 'page' : undefined}>Todos</a>
-        </li>
-        {
-          categories.map((category) => (
-            <li>
-              <a
-                href={`/c/${category.slug}`}
-                aria-current={activeCategory === category.slug ? 'page' : undefined}
-              >
-                {category.name}
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
-  </nav>
 </header>
+
+<nav class="category-bar" aria-label="Categorías del catálogo">
+  <div class="category-bar__inner wrap">
+    <ul>
+      <li>
+        <a href="/productos" aria-current={isCatalogIndex ? 'page' : undefined}>Todos</a>
+      </li>
+      {
+        categories.map((category) => (
+          <li>
+            <a
+              href={`/c/${category.slug}`}
+              aria-current={activeCategory === category.slug ? 'page' : undefined}
+            >
+              {category.name}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</nav>
