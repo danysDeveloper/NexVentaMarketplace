@@ -12,6 +12,13 @@ html {
   scroll-padding-top: calc(var(--category-bar-height) + var(--space-sm));
 }
 
+/* Con la búsqueda compacta visible también reserva su altura. */
+html.sticky-search-visible {
+  scroll-padding-top: calc(
+    var(--category-bar-height) + var(--sticky-search-height) + var(--space-sm)
+  );
+}
+
 body {
   display: flex;
   flex-direction: column;

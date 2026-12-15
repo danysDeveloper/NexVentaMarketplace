@@ -3,10 +3,16 @@
 
 /* --------------------------------------------------- Barra de categorías */
 
-.category-bar {
+/* Envoltorio fijo: barra de categorías y búsqueda compacta justo debajo. */
+.catalog-bar {
   position: sticky;
   top: 0;
   z-index: var(--z-nav);
+}
+
+.category-bar {
+  position: sticky;
+  top: 0;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   box-shadow: var(--shadow-card);
@@ -51,6 +57,93 @@
   border-bottom-color: var(--terracotta);
   color: var(--navy);
   font-weight: 500;
+}
+
+/* ------------------------------------------------------ Búsqueda sticky */
+
+.sticky-search {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sticky-search[data-visible='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.sticky-search__form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-block: 6px;
+}
+
+.sticky-search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--ink-2);
+  border-radius: var(--radius-control);
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+}
+
+.sticky-search__input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.sticky-search__input:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.sticky-search__button {
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--navy);
+  border-radius: var(--radius-control);
+  background: var(--navy);
+  color: var(--paper);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.sticky-search__button:hover {
+  border-color: var(--navy-deep);
+  background: var(--navy-deep);
+}
+
+.sticky-search__button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sticky-search {
+    transition:
+      opacity var(--dur-short) var(--ease-out),
+      visibility 0s linear var(--dur-short);
+  }
+
+  .sticky-search[data-visible='true'] {
+    transition-delay: 0s;
+  }
 }
 
 /* ------------------------------------------------------------- Chips */

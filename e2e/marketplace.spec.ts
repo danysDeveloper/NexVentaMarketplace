@@ -278,6 +278,83 @@ test("la barra de categorías queda fija durante el scroll", async ({
   expect(box!.y).toBeLessThanOrEqual(1);
 });
 
+test("la búsqueda sticky aparece al pasar el buscador y busca", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/");
+
+  const bar = page.getByRole("navigation", { name: "Categorías del catálogo" });
+  const stickySearch = page.locator("[data-sticky-search]");
+  await expect(stickySearch).toBeHidden();
+
+  await page.evaluate(() =>
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "instant",
+    }),
+  );
+  await expect(stickySearch).toBeVisible();
+  await expect(stickySearch).toHaveAttribute("data-visible", "true");
+
+  const barBox = await bar.boundingBox();
+  const searchBox = await stickySearch.boundingBox();
+  expect(barBox).not.toBeNull();
+  expect(searchBox).not.toBeNull();
+  expect(searchBox!.y).toBeCloseTo(barBox!.height, 0);
+  await expect(stickySearch.locator("form")).toHaveAttribute(
+    "action",
+    "/productos",
+  );
+  await expectNoHorizontalOverflow(page, "home con búsqueda sticky @375");
+
+  const input = stickySearch.getByLabel("Buscar productos");
+  await input.fill("nevera");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/productos\?q=nevera/);
+  await expect(page.locator("#catalog-q")).toHaveValue("nevera");
+  await expect(page.locator("[data-catalog-item]:visible")).toHaveCount(1);
+
+  await page.goto("/productos");
+  await expect(stickySearch).toBeHidden();
+  await page.evaluate(() =>
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "instant",
+    }),
+  );
+  await expect(stickySearch).toBeVisible();
+  await expectAxeClean(page, "productos con búsqueda sticky");
+});
+
+test("la búsqueda sticky está disponible en fichas sin buscador principal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto(NEVERA_PATH);
+
+  const stickySearch = page.locator("[data-sticky-search]");
+  await expect(stickySearch).toBeHidden();
+
+  await page.evaluate(() =>
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "instant",
+    }),
+  );
+  await expect(stickySearch).toBeVisible();
+  await expect(stickySearch.locator("form")).toHaveAttribute(
+    "action",
+    "/productos",
+  );
+
+  const input = stickySearch.getByLabel("Buscar productos");
+  await input.fill("cafetera");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/productos\?q=cafetera/);
+  await expect(page.locator("#catalog-q")).toHaveValue("cafetera");
+});
+
 test("filtros en productos: búsqueda, precio, orden, URL y limpieza", async ({
   page,
 }) => {
@@ -489,7 +566,7 @@ test("búsqueda: título, código, acentos, sin resultados y filtro", async ({
   await page.goto("/buscar");
   const items = page.locator("[data-search-results] > li");
   const status = page.locator("#search-status");
-  const input = page.getByLabel("Buscar productos");
+  const input = page.locator("#search-q");
 
   await expect(items).toHaveCount(3);
 

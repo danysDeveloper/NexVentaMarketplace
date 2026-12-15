@@ -13,6 +13,11 @@ const isProducts =
 const isSearch = pathname === '/buscar';
 const isCatalogIndex = pathname === '/productos';
 const activeCategory = pathname.startsWith('/c/') ? pathname.slice('/c/'.length) : null;
+const showStickySearch = !pathname.startsWith('/prototipo');
+const stickySearchAction =
+  pathname === '/productos' || pathname.startsWith('/c/') || pathname === '/buscar'
+    ? pathname
+    : '/productos';
 ---
 
 <header class="site-header">
@@ -45,24 +50,57 @@ const activeCategory = pathname.startsWith('/c/') ? pathname.slice('/c/'.length)
   </div>
 </header>
 
-<nav class="category-bar" aria-label="Categorías del catálogo">
-  <div class="category-bar__inner wrap">
-    <ul>
-      <li>
-        <a href="/productos" aria-current={isCatalogIndex ? 'page' : undefined}>Todos</a>
-      </li>
-      {
-        categories.map((category) => (
-          <li>
-            <a
-              href={`/c/${category.slug}`}
-              aria-current={activeCategory === category.slug ? 'page' : undefined}
-            >
-              {category.name}
-            </a>
-          </li>
-        ))
-      }
-    </ul>
-  </div>
-</nav>
+<div class="catalog-bar">
+  <nav class="category-bar" aria-label="Categorías del catálogo">
+    <div class="category-bar__inner wrap">
+      <ul>
+        <li>
+          <a href="/productos" aria-current={isCatalogIndex ? 'page' : undefined}>Todos</a>
+        </li>
+        {
+          categories.map((category) => (
+            <li>
+              <a
+                href={`/c/${category.slug}`}
+                aria-current={activeCategory === category.slug ? 'page' : undefined}
+              >
+                {category.name}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </nav>
+
+  {
+    showStickySearch && (
+      <div class="sticky-search" data-sticky-search data-visible="false">
+        <form
+          class="sticky-search__form wrap"
+          action={stickySearchAction}
+          method="get"
+          role="search"
+          aria-label="Búsqueda rápida"
+        >
+          <label class="visually-hidden" for="sticky-search-q">
+            Buscar productos
+          </label>
+          <input
+            class="sticky-search__input"
+            id="sticky-search-q"
+            name="q"
+            type="search"
+            autocomplete="off"
+            placeholder="Buscar productos"
+          />
+          <button class="sticky-search__button" type="submit">Buscar</button>
+        </form>
+      </div>
+    )
+  }
+</div>
+
+<script>
+  import '../scripts/sticky-search.ts';
+</script>
