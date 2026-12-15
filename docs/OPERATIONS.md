@@ -22,6 +22,8 @@ Flujo de publicación:
 5. Workers Builds ejecuta `npm run build` del storefront. El build descarga el feed con `x-marketplace-build-key`, materializa las imágenes y publica los assets estáticos.
 6. El storefront sirve el último build correcto. Si el build falla, Cloudflare conserva el despliegue anterior.
 
+Workers Builds compila siempre la rama `main` del repositorio de GitHub. Cualquier cambio de código del storefront debe estar integrado en `main` **antes** de pulsar **Publicar cambios**; si no, el build reconstruye el código anterior y el sitio revierte. Un push a `main` también dispara un build automático, y un despliegue manual con `wrangler deploy` dura hasta el siguiente build.
+
 Aislamiento:
 
 - El sistema privado, su Supabase y su marketplace antiguo no se leen, no se escriben y no se despliegan desde estos repos.
@@ -321,6 +323,8 @@ npx wrangler deploy
 
 `wrangler` lee `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` del entorno.
 
+Ambos Workers compilan la rama `main` de su repositorio. Un push a `main` dispara un build automático; el deploy hook del storefront hace lo mismo. Un despliegue manual no cambia la rama y el siguiente build lo sobrescribe.
+
 ### Backoffice `nexventa-backoffice`
 
 - Repo: `danysDeveloper/NexVentaBackoffice`, rama `main`, root `/`.
@@ -362,9 +366,11 @@ El backoffice no borra publicaciones de forma dura. Para cualquier borrado manua
 2. Crea o edita categorías, publicaciones, imágenes o ajustes.
 3. Guarda. El shell muestra **Cambios sin publicar**.
 4. Pulsa **Publicar cambios**. El estado pasa a **Publicando…** y luego a **Publicado**.
-5. Espera a que Workers Builds termine. El storefront cambia cuando el build publica los nuevos assets.
+5. Espera a que Workers Builds termine (normalmente 40–60 segundos). El storefront cambia cuando el build publica los nuevos assets.
 
 Solo se publican las filas con `status = 'published'`; borradores y despublicados no aparecen en el storefront.
+
+Publicar una publicación con **Publicar** solo cambia su estado; no reconstruye la tienda. Para que aparezca en el marketplace hay que pulsar **Publicar cambios**. El rebuild tiene un cooldown de 60 segundos: dos pulsaciones seguidas hacen que la segunda se rechace.
 
 ### Portada editorial
 
