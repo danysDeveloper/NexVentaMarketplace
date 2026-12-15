@@ -259,7 +259,7 @@ npm test                  # Vitest del storefront
 npm run check             # astro check con el feed de prueba
 npm run build:fixture     # build estático con el feed de prueba
 npm run preview           # sirve dist/ localmente
-npm run verify:build      # comprueba que dist/ no filtre claves privadas
+npm run verify:build      # gate del fixture: exige sus productos, categorías e imágenes
 npm run e2e:marketplace   # Playwright + AXE del storefront
 npm run test:functions    # tests de las Edge Functions
 npm run typecheck:functions
@@ -272,8 +272,9 @@ $env:MARKETPLACE_FEED_URL = 'https://lxiomidrlsyrsybwbjaq.supabase.co/functions/
 $env:MARKETPLACE_BUILD_KEY = '<clave de .secrets/deploy.env>'
 $env:PUBLIC_SITE_URL = 'https://nexventamarketplace.danyswebdeve.workers.dev'
 npm run build
-npm run verify:build
 ```
+
+`verify:build` valida el build del **fixture** (exige los 3 productos, categorías e imágenes de `fixtures/feed.json`); no se ejecuta sobre el build de producción. Antes de `wrangler deploy`, comprueba que `dist/` no contiene secretos, campos privados ni el owner ID.
 
 No pongas la clave directamente en el historial de la shell; cárgala desde `.secrets/deploy.env`.
 
