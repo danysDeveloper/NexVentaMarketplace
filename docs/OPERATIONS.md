@@ -156,6 +156,8 @@ La migración base es `supabase/migrations/0001_marketplace.sql` y es idempotent
 
 La migración de la portada editorial es `supabase/migrations/0002_marketplace_home.sql`, también aditiva e idempotente. Crea `marketplace_home_blocks` y `marketplace_home_block_listings`, el trigger que limita a 40 bloques activos, las RPCs `save_marketplace_home_section` y `reorder_marketplace_home_blocks`, y RLS owner-only en las tablas nuevas. No crea políticas de Storage: los banners usan la política owner-only de `0001` sobre el bucket privado, que exige que el primer segmento de la ruta sea el uid; el prefijo `home-banners/` se valida en la columna `image_path`, no en Storage. Su rollback (`0002_marketplace_home.down.sql`) elimina tablas y RPCs, pero **no** borra las imágenes de banner: quedan huérfanas en Storage y su limpieza requiere autorización explícita. Orden obligatorio de despliegue: migración → función `marketplace-feed` → storefront → backoffice. Desplegar la función antes de la migración hace que el feed devuelva 500.
 
+La migración de proveedores es `supabase/migrations/0003_marketplace_suppliers.sql`, aditiva e idempotente. Crea tres tablas privadas (`marketplace_suppliers`, `marketplace_supplier_vouchers` y `marketplace_listing_suppliers`) y la RPC `save_marketplace_supplier(uuid, text, text, text, text, text, jsonb)`; no modifica tablas ni funciones existentes ni Storage. Las tres tablas tienen RLS owner-only (`auth.uid() = user_id`) y la RPC es `security invoker`. `authenticated` tiene `SELECT/INSERT/UPDATE/DELETE` sobre las tres tablas y `EXECUTE` sobre la RPC; `anon` y `service_role` no tienen privilegios sobre ninguna de ellas. El feed y el storefront no cambian: no leen estas tablas privadas. Orden de despliegue: migración `0003` → backoffice. Su rollback (`0003_marketplace_suppliers.down.sql`) elimina la RPC y las tres tablas (proveedores, vales y asignaciones), es destructivo y solo se ejecuta con autorización explícita del dueño.
+
 Nota de este host: el CLI de Supabase se quedó colgado al vincular/desplegar. La migración y las funciones se aplicaron por la Management API. Si el CLI falla, usa `psql` con la cadena del proyecto o la Management API (`POST https://api.supabase.com/v1/projects/{ref}/database/query`) con el token de `.secrets/deploy.env`, sin imprimir la contraseña.
 
 ### Test de RLS
@@ -182,6 +184,14 @@ $sql = Get-Content 'supabase/tests/marketplace_home_rls.sql' -Raw
 ```
 
 Resultado esperado: `marketplace home RLS OK`. Cubre RLS owner-only, el máximo de 8 productos, el orden completo, el límite de 40 bloques activos y la reactivación del bloque 41. También termina con `rollback`.
+
+La prueba de proveedores se ejecuta igual, cambiando el archivo:
+
+```powershell
+$sql = Get-Content 'supabase/tests/marketplace_suppliers_rls.sql' -Raw
+```
+
+Resultado esperado: `marketplace suppliers RLS OK`. Cubre la ausencia de privilegios para `anon` y `service_role` en las tres tablas y la RPC, el CRUD de `authenticated`, el recorte y orden de campos y vales, duplicados, validaciones, atomicidad de la RPC, RLS entre usuarios, FKs compuestas, asignación sin tocar `marketplace_listings.updated_at` y cascadas. No consume `marketplace_reference_seq` (los productos de prueba quedan en `draft`) y termina con `rollback`.
 
 Comprobaciones de esquema útiles:
 
@@ -351,7 +361,7 @@ La build de producción usa `optimization.styles.inlineCritical = false` en `ang
 
 - **Funciones:** vuelve a desplegar la versión anterior desde el dashboard o el CLI, o revierte el commit y redespliega.
 - **Secretos:** se pueden volver a fijar con `supabase secrets set`; un secreto nuevo reinicia la función.
-- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. Ambos son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques.
+- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. `0003_marketplace_suppliers.down.sql` elimina la RPC `save_marketplace_supplier` y las tres tablas privadas de proveedores (proveedores, vales y asignaciones); no toca las demás tablas ni Storage. Los tres son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques.
 - **Proyecto:** es nuevo y aislado; eliminarlo requiere autorización explícita y no afecta al sistema privado.
 
 ### Datos
