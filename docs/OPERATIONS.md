@@ -158,6 +158,8 @@ La migración de la portada editorial es `supabase/migrations/0002_marketplace_h
 
 La migración de proveedores es `supabase/migrations/0003_marketplace_suppliers.sql`, aditiva e idempotente. Crea tres tablas privadas (`marketplace_suppliers`, `marketplace_supplier_vouchers` y `marketplace_listing_suppliers`) y la RPC `save_marketplace_supplier(uuid, text, text, text, text, text, jsonb)`; no modifica tablas ni funciones existentes ni Storage. Las tres tablas tienen RLS owner-only (`auth.uid() = user_id`) y la RPC es `security invoker`. `authenticated` tiene `SELECT/INSERT/UPDATE/DELETE` sobre las tres tablas y `EXECUTE` sobre la RPC; `anon` y `service_role` no tienen privilegios sobre ninguna de ellas. El feed y el storefront no cambian: no leen estas tablas privadas. Orden de despliegue: migración `0003` → backoffice. Su rollback (`0003_marketplace_suppliers.down.sql`) elimina la RPC y las tres tablas (proveedores, vales y asignaciones), es destructivo y solo se ejecuta con autorización explícita del dueño.
 
+La migración de borrado de publicaciones es `supabase/migrations/0004_marketplace_listing_delete.sql`, aditiva e idempotente. Concede `DELETE` sobre `public.marketplace_listings` a `authenticated`; la política RLS `marketplace_listings_own` de `0001` sigue limitando el borrado a las filas del dueño (`auth.uid() = user_id`). Deja a `anon` sin concesiones y a `service_role` en solo lectura sobre la tabla: revoca sus privilegios por defecto y conserva `SELECT`, que es lo que usa el feed. Añade el trigger `marketplace_listings_touch_settings_on_delete` (`AFTER DELETE`, función `security definer` con `set search_path = ''`) que actualiza `marketplace_settings.updated_at` del dueño para marcar cambios pendientes de publicar. Las claves foráneas en cascada de `0001`–`0003` eliminan las imágenes, los vínculos con secciones de portada y la asignación de proveedor del producto. No cambia el feed, el storefront ni Storage. Orden de despliegue: migración `0004` → backoffice. Su rollback (`0004_marketplace_listing_delete.down.sql`) revoca `DELETE` a `authenticated` y elimina el trigger y la función; no restaura los productos eliminados ni sus imágenes, ni los privilegios por defecto de `service_role`, y solo se ejecuta con autorización explícita del dueño.
+
 Nota de este host: el CLI de Supabase se quedó colgado al vincular/desplegar. La migración y las funciones se aplicaron por la Management API. Si el CLI falla, usa `psql` con la cadena del proyecto o la Management API (`POST https://api.supabase.com/v1/projects/{ref}/database/query`) con el token de `.secrets/deploy.env`, sin imprimir la contraseña.
 
 ### Test de RLS
@@ -192,6 +194,14 @@ $sql = Get-Content 'supabase/tests/marketplace_suppliers_rls.sql' -Raw
 ```
 
 Resultado esperado: `marketplace suppliers RLS OK`. Cubre la ausencia de privilegios para `anon` y `service_role` en las tres tablas y la RPC, el CRUD de `authenticated`, el recorte y orden de campos y vales, duplicados, validaciones, atomicidad de la RPC, RLS entre usuarios, FKs compuestas, asignación sin tocar `marketplace_listings.updated_at` y cascadas. No consume `marketplace_reference_seq` (los productos de prueba quedan en `draft`) y termina con `rollback`.
+
+La prueba de borrado de publicaciones se ejecuta igual, cambiando el archivo:
+
+```powershell
+$sql = Get-Content 'supabase/tests/marketplace_listing_delete_rls.sql' -Raw
+```
+
+Resultado esperado: `marketplace listing delete RLS OK`. Cubre la ausencia de `DELETE` para `anon` y `service_role` (que conserva `SELECT` para el feed), el `DELETE` de `authenticated`, el bloqueo RLS entre usuarios, el borrado efectivo con cascada de imágenes, vínculos de portada y asignación de proveedor sin borrar el bloque ni el proveedor, la conservación de otros productos y el avance de `updated_at` en ajustes (trigger nuevo) y en el bloque de portada al insertar su vínculo (trigger de `0002`). No consume `marketplace_reference_seq` (usa `reference_code` y `published_at` explícitos) y termina con `rollback`.
 
 Comprobaciones de esquema útiles:
 
@@ -361,12 +371,12 @@ La build de producción usa `optimization.styles.inlineCritical = false` en `ang
 
 - **Funciones:** vuelve a desplegar la versión anterior desde el dashboard o el CLI, o revierte el commit y redespliega.
 - **Secretos:** se pueden volver a fijar con `supabase secrets set`; un secreto nuevo reinicia la función.
-- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. `0003_marketplace_suppliers.down.sql` elimina la RPC `save_marketplace_supplier` y las tres tablas privadas de proveedores (proveedores, vales y asignaciones); no toca las demás tablas ni Storage. Los tres son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques.
+- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. `0003_marketplace_suppliers.down.sql` elimina la RPC `save_marketplace_supplier` y las tres tablas privadas de proveedores (proveedores, vales y asignaciones); no toca las demás tablas ni Storage. `0004_marketplace_listing_delete.down.sql` revoca `DELETE` sobre `marketplace_listings` y elimina el trigger y la función de aviso de la publicación; no restaura productos eliminados ni imágenes. Los cuatro son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques.
 - **Proyecto:** es nuevo y aislado; eliminarlo requiere autorización explícita y no afecta al sistema privado.
 
 ### Datos
 
-El backoffice no borra publicaciones de forma dura. Para cualquier borrado manual (producto, imagen, objeto huérfano), confirma el alcance exacto y haz copia/exportación antes. Un borrado de fila no se puede deshacer.
+Ocultar una publicación (`unpublished`) conserva la fila y sus imágenes. Eliminar un producto desde `/productos` borra la fila, sus imágenes, sus vínculos con secciones de portada y su asignación de proveedor en cascada, y borra las imágenes de Storage en mejor esfuerzo; la acción es irreversible y se refleja en el sitio público solo al pulsar **Publicar cambios**. Si falla la limpieza de Storage tras confirmar el borrado en base de datos, pueden quedar objetos huérfanos en el bucket. Para cualquier borrado manual fuera de la interfaz (producto, imagen, objeto huérfano), confirma el alcance exacto y haz copia/exportación antes; un borrado de fila no se puede deshacer.
 
 ## 10. Operación diaria
 
@@ -378,7 +388,7 @@ El backoffice no borra publicaciones de forma dura. Para cualquier borrado manua
 4. Pulsa **Publicar cambios**. El estado pasa a **Publicando…** y luego a **Publicado**.
 5. Espera a que Workers Builds termine (normalmente 40–60 segundos). El storefront cambia cuando el build publica los nuevos assets.
 
-Solo se publican las filas con `status = 'published'`; borradores y despublicados no aparecen en el storefront.
+Solo se publican las filas con `status = 'published'`; borradores, ocultos (`unpublished`) y eliminados no aparecen en el storefront. Ocultar o eliminar desde el backoffice no cambia el sitio hasta pulsar **Publicar cambios**.
 
 Publicar una publicación con **Publicar** solo cambia su estado; no reconstruye la tienda. Para que aparezca en el marketplace hay que pulsar **Publicar cambios**. El rebuild tiene un cooldown de 60 segundos: dos pulsaciones seguidas hacen que la segunda se rechace.
 
