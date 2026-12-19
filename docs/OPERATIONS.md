@@ -160,6 +160,8 @@ La migración de proveedores es `supabase/migrations/0003_marketplace_suppliers.
 
 La migración de borrado de publicaciones es `supabase/migrations/0004_marketplace_listing_delete.sql`, aditiva e idempotente. Concede `DELETE` sobre `public.marketplace_listings` a `authenticated`; la política RLS `marketplace_listings_own` de `0001` sigue limitando el borrado a las filas del dueño (`auth.uid() = user_id`). Deja a `anon` sin concesiones y a `service_role` en solo lectura sobre la tabla: revoca sus privilegios por defecto y conserva `SELECT`, que es lo que usa el feed. Añade el trigger `marketplace_listings_touch_settings_on_delete` (`AFTER DELETE`, función `security definer` con `set search_path = ''`) que actualiza `marketplace_settings.updated_at` del dueño para marcar cambios pendientes de publicar. Las claves foráneas en cascada de `0001`–`0003` eliminan las imágenes, los vínculos con secciones de portada y la asignación de proveedor del producto. No cambia el feed, el storefront ni Storage. Orden de despliegue: migración `0004` → backoffice. Su rollback (`0004_marketplace_listing_delete.down.sql`) revoca `DELETE` a `authenticated` y elimina el trigger y la función; no restaura los productos eliminados ni sus imágenes, ni los privilegios por defecto de `service_role`, y solo se ejecuta con autorización explícita del dueño.
 
+La migración de estafadores es `supabase/migrations/0005_marketplace_scammers.sql`, aditiva e idempotente. Crea la tabla privada `marketplace_scammers` con `phone_digits` generada solo con dígitos ASCII, check de 5–15 dígitos, índice único `(user_id, phone_digits)`, índice de listado `(user_id, updated_at desc)`, trigger `marketplace_scammers_touch_updated_at` sobre `public.touch_updated_at()`, RLS owner-only (`marketplace_scammers_own`) y privilegios `SELECT/INSERT/UPDATE/DELETE` solo para `authenticated`; `anon` y `service_role` no tienen privilegios sobre la tabla. No toca tablas, funciones ni triggers existentes, ni Storage, feed o storefront. Orden de despliegue: migración `0005` → backoffice. Su rollback (`0005_marketplace_scammers.down.sql`) borra la tabla y todos los registros; es destructivo y solo se ejecuta con autorización explícita del dueño.
+
 Nota de este host: el CLI de Supabase se quedó colgado al vincular/desplegar. La migración y las funciones se aplicaron por la Management API. Si el CLI falla, usa `psql` con la cadena del proyecto o la Management API (`POST https://api.supabase.com/v1/projects/{ref}/database/query`) con el token de `.secrets/deploy.env`, sin imprimir la contraseña.
 
 ### Test de RLS
@@ -202,6 +204,14 @@ $sql = Get-Content 'supabase/tests/marketplace_listing_delete_rls.sql' -Raw
 ```
 
 Resultado esperado: `marketplace listing delete RLS OK`. Cubre la ausencia de `DELETE` para `anon` y `service_role` (que conserva `SELECT` para el feed), el `DELETE` de `authenticated`, el bloqueo RLS entre usuarios, el borrado efectivo con cascada de imágenes, vínculos de portada y asignación de proveedor sin borrar el bloque ni el proveedor, la conservación de otros productos y el avance de `updated_at` en ajustes (trigger nuevo) y en el bloque de portada al insertar su vínculo (trigger de `0002`). No consume `marketplace_reference_seq` (usa `reference_code` y `published_at` explícitos) y termina con `rollback`.
+
+La prueba de estafadores se ejecuta igual, cambiando el archivo:
+
+```powershell
+$sql = Get-Content 'supabase/tests/marketplace_scammers_rls.sql' -Raw
+```
+
+Resultado esperado: `marketplace scammers RLS OK`. Cubre la ausencia de privilegios para `anon` y `service_role`, los grants de `authenticated`, el CRUD de `authenticated`, la unicidad por dueño ignorando el formato del teléfono, RLS entre usuarios, las validaciones de longitud y dígitos, el trigger `updated_at` y el aislamiento de `marketplace_settings` y `marketplace_listings`. No consume `marketplace_reference_seq` (las publicaciones de prueba quedan en `draft`) y termina con `rollback`.
 
 Comprobaciones de esquema útiles:
 
@@ -371,7 +381,7 @@ La build de producción usa `optimization.styles.inlineCritical = false` en `ang
 
 - **Funciones:** vuelve a desplegar la versión anterior desde el dashboard o el CLI, o revierte el commit y redespliega.
 - **Secretos:** se pueden volver a fijar con `supabase secrets set`; un secreto nuevo reinicia la función.
-- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. `0003_marketplace_suppliers.down.sql` elimina la RPC `save_marketplace_supplier` y las tres tablas privadas de proveedores (proveedores, vales y asignaciones); no toca las demás tablas ni Storage. `0004_marketplace_listing_delete.down.sql` revoca `DELETE` sobre `marketplace_listings` y elimina el trigger y la función de aviso de la publicación; no restaura productos eliminados ni imágenes. Los cuatro son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques.
+- **Migraciones:** `0001_marketplace.down.sql` borra tablas, políticas, el bucket y todos los objetos de Storage. `0002_marketplace_home.down.sql` borra solo las tablas y RPCs de la portada; las imágenes de banner bajo `<user_id>/home-banners/` quedan en Storage. `0003_marketplace_suppliers.down.sql` elimina la RPC `save_marketplace_supplier` y las tres tablas privadas de proveedores (proveedores, vales y asignaciones); no toca las demás tablas ni Storage. `0004_marketplace_listing_delete.down.sql` revoca `DELETE` sobre `marketplace_listings` y elimina el trigger y la función de aviso de la publicación; no restaura productos eliminados ni imágenes. `0005_marketplace_scammers.down.sql` elimina la tabla y todos los registros de estafadores. Los cinco son irreversibles y **solo se ejecutan con autorización explícita**, después de exportar los datos necesarios. La opción preferida para la portada es dejar la migración aplicada y desactivar los bloques; para estafadores, la opción preferida si solo se quiere retirar la UI es dejar aplicada la migración.
 - **Proyecto:** es nuevo y aislado; eliminarlo requiere autorización explícita y no afecta al sistema privado.
 
 ### Datos
@@ -391,6 +401,15 @@ Ocultar una publicación (`unpublished`) conserva la fila y sus imágenes. Elimi
 Solo se publican las filas con `status = 'published'`; borradores, ocultos (`unpublished`) y eliminados no aparecen en el storefront. Ocultar o eliminar desde el backoffice no cambia el sitio hasta pulsar **Publicar cambios**.
 
 Publicar una publicación con **Publicar** solo cambia su estado; no reconstruye la tienda. Para que aparezca en el marketplace hay que pulsar **Publicar cambios**. El rebuild tiene un cooldown de 60 segundos: dos pulsaciones seguidas hacen que la segunda se rechace.
+
+### Estafadores
+
+La sección **Estafadores** del backoffice es privada: registra clientes reportados como estafadores y no aparece en la tienda, el feed, el sitemap ni los datos estructurados.
+
+- **Teléfono:** obligatorio y único por dueño; se comparan solo los dígitos ASCII (5–15) y se conserva el formato escrito (hasta 40 caracteres).
+- **Nombre o alias, dirección y detalles:** opcionales (hasta 120, 300 y 4000 caracteres).
+- Crear, editar o eliminar registros **no marca «Cambios sin publicar»** ni requiere pulsar **Publicar cambios**.
+- Eliminar es irreversible y se confirma desde la lista.
 
 ### Portada editorial
 
